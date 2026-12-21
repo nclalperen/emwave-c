@@ -51,318 +51,52 @@
 #define _stricmp strcasecmp
 #endif
 
-#include "imgui/png_writer.h"
 #include "imgui/app_state.h"
-#include "imgui/viewport.h"
-#include "imgui/layout_theme.h"
 #include "imgui/capture.h"
-#include "imgui/simulation_session.h"
-#include "imgui/scope_panel.h"
-#include "imgui/sources_panel.h"
+#include "imgui/composer.h"
+#include "imgui/composer_export.h"
+#include "imgui/composer_headless.h"
+#include "imgui/composer_render.h"
+#include "imgui/layout_theme.h"
 #include "imgui/materials_panel.h"
-#include "imgui/sparameters.h"
 #include "imgui/measurements.h"
 #include "imgui/panels.h"
-#include "imgui/composer_render.h"
-#include "imgui/composer_export.h"
-#include "imgui/composer.h"
+#include "imgui/png_writer.h"
+#include "imgui/scope_panel.h"
+#include "imgui/simulation_session.h"
+#include "imgui/sources_panel.h"
+#include "imgui/sparameters.h"
+#include "imgui/viewport.h"
 
-// Lightweight debug stubs (no-op in release builds).
-static void debug_logf(const char* fmt, ...) {
-    (void)fmt;
+static std::string find_font_path() {
+    const char* candidates[] = {
+        "third_party/fonts/DejaVuSans.ttf",
+        "../third_party/fonts/DejaVuSans.ttf",
+        "../../third_party/fonts/DejaVuSans.ttf",
+        "assets/fonts/DejaVuSans.ttf"
+    };
+    for (const char* c : candidates) {
+        if (std::filesystem::exists(c)) return c;
+    }
+    return std::string();
 }
 
-static void debug_log_close() {}
-
-int main(int argc, char** argv) {
-    HeadlessComposerOpts headless{};
-    for (int i = 1; i < argc; ++i) {
-        const char* a = argv[i];
-        if (std::strcmp(a, "--composer-headless") == 0) {
-            headless.enabled = true;
-        } else if (std::strncmp(a, "--ch-format=", 12) == 0) {
-            const char* v = a + 12;
-            if (_stricmp(v, "bmp") == 0) headless.fmt = 0;
-            else if (_stricmp(v, "png") == 0) headless.fmt = 1;
-            else if (_stricmp(v, "mp4") == 0) headless.fmt = 2;
-            else if (_stricmp(v, "gif") == 0) headless.fmt = 3;
-        } else if (std::strncmp(a, "--ch-fps=", 9) == 0) {
-            headless.fps = std::atoi(a + 9);
-        } else if (std::strncmp(a, "--ch-frames=", 12) == 0) {
-            headless.frames = std::atoi(a + 12);
-        } else if (std::strncmp(a, "--ch-output=", 12) == 0) {
-            std::snprintf(headless.output_name, sizeof(headless.output_name), "%s", a + 12);
-        } else if (std::strncmp(a, "--ch-width=", 11) == 0) {
-            headless.res_w = std::atoi(a + 11);
-        } else if (std::strncmp(a, "--ch-height=", 12) == 0) {
-            headless.res_h = std::atoi(a + 12);
-        } else if (std::strncmp(a, "--ch-template=", 14) == 0) {
-            const char* v = a + 14;
-            if (_stricmp(v, "blank") == 0) headless.tmpl_idx = 0;
-            else if (_stricmp(v, "field+legend") == 0) headless.tmpl_idx = 1;
-            else if (_stricmp(v, "field+scope") == 0) headless.tmpl_idx = 2;
-            else if (_stricmp(v, "field+fft+legend") == 0) headless.tmpl_idx = 3;
-        } else if (std::strncmp(a, "--ch-layout=", 12) == 0) {
-            std::snprintf(headless.layout_path, sizeof(headless.layout_path), "%s", a + 12);
-            headless.enabled = true;
-            headless.tmpl_idx = -2; // signal external layout load
-        } else if (std::strcmp(a, "--ch-verbose") == 0) {
-            headless.verbose = true;
-        }
-    }
-    if (headless.fmt < 0 || headless.fmt > 3) headless.fmt = 1;
-    if (headless.fps <= 0) headless.fps = 30;
-    if (headless.frames <= 0) headless.frames = 60;
-    if (headless.res_w <= 0) headless.res_w = 1280;
-    if (headless.res_h <= 0) headless.res_h = 720;
-    if (headless.output_name[0] == '\0') {
-        std::snprintf(headless.output_name, sizeof(headless.output_name), "composer_page_1");
-    }
-    SimulationBootstrap bootstrap;
-    int bootstrap_status = simulation_bootstrap_from_args(argc, argv, &bootstrap);
-    if (bootstrap_status == 0) {
-        return 0;  /* help shown or invalid config */
-    }
-    if (bootstrap_status < 0) {
-        return 1;
-    }
-
-    SimulationState* sim = bootstrap.sim;
-    if (!sim) {
-        simulation_bootstrap_shutdown(&bootstrap);
-        return 1;
-    }
-
-    material_library_init();
-
-    WizardState wizard;
-    wizard_init_from_config(wizard, &bootstrap.config);
-
-    AppState app = {};
-    app.basic_mode = true;
-    app.selected_source = 0;
-    app.selected_block = 0;
-    app.placing_source = false;
-    app.placing_block = false;
-    app.block_first_set = false;
-    app.block_first_i = app.block_first_j = -1;
-    app.last_click_i = app.last_click_j = -1;
-    app.show_scope_window = true;
-    app.show_scene_panel = true;
-    app.show_sources_panel = true;
-    app.show_blocks_panel = true;
-    app.show_run_panel = true;
-    app.show_grid_panel = true;
-    app.show_run_settings_panel = true;
-    app.show_probes_panel = true;
-    app.show_log_panel = true;
-    app.show_expression_panel = true;
-    app.show_scenes_panel = true;
-    app.show_toolbar_panel = true;
-    app.show_grid_overlay = true;
-    app.theme_preset = 0;
-    app.accent_color = ImVec4(0.26f, 0.59f, 0.98f, 1.0f);
-    app.log_count = 0;
-    app.viewport_pos = ImVec2(0.0f, 0.0f);
-    app.viewport_size = ImVec2(0.0f, 0.0f);
-    app.viewport_valid = false;
-    app.viewport_zoom = 1.0f;
-    app.viewport_pan_x = 0.0f;
-    app.viewport_pan_y = 0.0f;
-    app.viewport_panning = false;
-    app.toolbar_screen_min = ImVec2(0.0f, 0.0f);
-    app.toolbar_screen_size = ImVec2(0.0f, 0.0f);
-    app.toolbar_valid = false;
-    app.pan_start_mouse = ImVec2(0.0f, 0.0f);
-    app.pan_start_offset = ImVec2(0.0f, 0.0f);
-    app.hud_zoom_value = kDefaultViewportZoom;
-    app.hud_zoom_timer = 0.0f;
-    app.hud_pan_value = ImVec2(0.0f, 0.0f);
-    app.hud_pan_timer = 0.0f;
-    app.show_axis_overlay = true;
-    app.ruler_mode = false;
-    app.ruler_first_point_set = false;
-    app.ruler_point_a = ImVec2(0.0f, 0.0f);
-    app.ruler_point_b = ImVec2(0.0f, 0.0f);
-    app.show_context_menu = false;
-    app.context_menu_pos = ImVec2(0.0f, 0.0f);
-    app.context_menu_cell_i = 0;
-    app.context_menu_cell_j = 0;
-    app.window_width = 0;
-    app.window_height = 0;
-    app.selected_material_id = -1;
-    app.paint_material_id = -1;
-    app.material_browser_open = false;
-    app.material_search[0] = '\0';
-    app.filter_metals = true;
-    app.filter_dielectrics = true;
-    app.show_material_legend = true;
-    app.filter_blocks_by_material = false;
-    app.auto_filter_blocks_on_select = true;
-    app.highlight_blocks_by_material = true;
-    app.filter_blocks_by_material = false;
-    app.visualization_mode = 0;
-    app.show_material_outlines = false;
-    app.material_overlay_alpha = 0.5f;
-    app.sparam_window_open = false;
-    app.sparam_data_loaded = false;
-    app.sparam_peak_db = 0.0;
-    app.sparam_peak_freq_hz = 0.0;
-    app.sparam_f_low_hz = 0.0;
-    app.sparam_f_high_hz = 0.0;
-    app.sparam_f_center_hz = 0.0;
-    app.sparam_bandwidth_hz = 0.0;
-    std::strncpy(app.sparam_csv_path, "sweep_results.csv", sizeof(app.sparam_csv_path));
-    app.sparam_csv_path[sizeof(app.sparam_csv_path) - 1] = '\0';
-    app.smith_chart_open = false;
-    app.smith_show_impedance = true;
-    app.smith_show_vswr_circles = true;
-    app.smith_z0 = 50.0;
-    app.smith_freq_index = 0;
-    app.request_rebootstrap = false;
-    app.rebootstrap_message[0] = '\0';
-    app.viewport_layout = VIEWPORT_SINGLE;
-    for (int i = 0; i < 4; ++i) {
-        app.viewports[i].pos = ImVec2(0.0f, 0.0f);
-        app.viewports[i].size = ImVec2(0.0f, 0.0f);
-        app.viewports[i].zoom = 1.0f;
-        app.viewports[i].pan_x = 0.0f;
-        app.viewports[i].pan_y = 0.0f;
-        app.viewports[i].viz_mode = VIEWPORT_VIZ_EZ;
-        app.viewports[i].active = (i == 0);
-        app.viewports[i].valid = (i == 0);
-        app.viewports[i].show_grid = true;
-        app.viewports[i].show_sources = true;
-        app.viewports[i].show_vectors = false;
-    }
-    app.active_viewport_idx = 0;
-    app.sync_zoom = false;
-    app.sync_pan = false;
-    app.area_mode = false;
-    app.annotation_mode = false;
-    app.temp_annotation.text[0] = '\0';
-    app.temp_annotation.color = ImVec4(1.0f, 1.0f, 0.2f, 1.0f);
-    app.temp_annotation.font_size = 14.0f;
-    app.temp_annotation.visible = false;
-    app.current_area.vertices.clear();
-    app.current_area.closed = false;
-    app.current_area.area_m2 = 0.0;
-    app.current_area.perimeter_m = 0.0;
-    app.measurements.distances.clear();
-    app.measurements.areas.clear();
-    app.measurements.annotations.clear();
-    app.show_measurement_history = false;
-    app.show_distance_measurements = true;
-    app.show_area_measurements = true;
-    app.show_annotations = true;
-    app.new_source_modal_open = false;
-    app.new_source_request_open = false;
-    app.new_source_pause_was_paused = false;
-    app.new_source_cell_i = -1;
-    app.new_source_cell_j = -1;
-    app.new_source_field = 0;
-    app.new_source_type = (int)SRC_CW;
-    app.new_source_tab = 0;
-    app.new_source_template = 0;
-    app.new_source_amp = 1.0f;
-    app.new_source_freq_ghz = 1.0f;
-    app.new_source_phase_deg = 0.0f;
-    app.new_source_sigma2 = 4.0f;
-    app.new_source_expr[0] = '\0';
-    app.show_print_composer = false;
-    app.composer_pages.clear();
-    app.composer_active_page = 0;
-    app.composer_next_item_id = 1;
-    app.composer_status[0] = '\0';
-    app.composer_dragging = false;
-    app.composer_drag_item = -1;
-    app.composer_drag_offset = ImVec2(0, 0);
-    app.composer_resizing = false;
-    app.composer_resize_item = -1;
-    app.composer_resize_corner = -1;
-    app.composer_resize_start_pos = ImVec2(0, 0);
-    app.composer_resize_start_size = ImVec2(0, 0);
-    app.composer_resize_start_mouse = ImVec2(0, 0);
-    app.composer_request_export = false;
-    app.composer_request_page = 0;
-    app.composer_request_export_all = false;
-    app.composer_request_animation = false;
-    debug_logf("init: sim grid %dx%d", sim->nx, sim->ny);
-    ui_log_add(&app, "Simulation started");
-    app.placing_block = false;
-    app.block_first_set = false;
-    app.block_first_i = app.block_first_j = -1;
-    app.new_block_modal_open = false;
-    app.new_block_request_open = false;
-    app.new_block_x0 = app.new_block_y0 = 0.0f;
-    app.new_block_x1 = app.new_block_y1 = 0.0f;
-    app.new_block_epsr = 4.0f;
-    app.new_block_sigma = 0.0f;
-    app.new_block_tag = 0;
-    app.new_block_cell_w = 1.0f;
-    app.new_block_cell_h = 1.0f;
-    app.pick_region_active = false;
-    app.pick_region_viewport = -1;
-    app.region_capture_ready = false;
-    app.region_capture_modal_open = false;
-    app.region_capture_viewport = 0;
-    app.region_capture_page = 0;
-    app.region_capture_norm = ImVec4(0, 0, 1, 1);
-    app.viewports[0].viz_mode = VIEWPORT_VIZ_EZ;
-    app.viewports[1].viz_mode = VIEWPORT_VIZ_EZ;
-    app.viewports[2].viz_mode = VIEWPORT_VIZ_EZ;
-    app.viewports[3].viz_mode = VIEWPORT_VIZ_EZ;
-
-    const int min_window_width = 1280;
-    const int min_window_height = 720;
-    int scale = (int)std::lround(kDefaultViewportZoom);
-    int width = sim->nx * scale;
-    int height = sim->ny * scale;
-    if (width < min_window_width) width = min_window_width;
-    if (height < min_window_height) height = min_window_height;
-    app.viewport_zoom = kDefaultViewportZoom;
-    app.window_width = width;
-    app.window_height = height;
-
-    RenderContext* render = render_init("emwave-c (ImGui)", width, height);
-    if (!render) {
-        std::fprintf(stderr, "Failed to initialise SDL renderer for ImGui front-end\n");
-        material_library_shutdown();
-        simulation_bootstrap_shutdown(&bootstrap);
-        return 1;
-    }
-    debug_logf("init: render_init ok window %dx%d scale %d", app.window_width, app.window_height, scale);
-    SDL_GetWindowSize(render->window, &app.window_width, &app.window_height);
-    render->scale = scale;
-
-    // Set up Dear ImGui
+static void init_imgui(UiSession& ui) {
     IMGUI_CHECKVERSION();
     ImGui::CreateContext();
     ImPlot::CreateContext();
     ImGuiIO& io = ImGui::GetIO();
-    io.ConfigFlags |= ImGuiConfigFlags_DockingEnable;  // Enable docking
+    io.ConfigFlags |= ImGuiConfigFlags_DockingEnable;
     io.FontGlobalScale = 1.0f;
     io.IniFilename = "imgui.ini";  // Enable layout persistence
+    ui.has_saved_layout = std::filesystem::exists(io.IniFilename);
+
     float dpi_scale = 1.0f;
-    int display_index = SDL_GetWindowDisplayIndex(render->window);
+    int display_index = SDL_GetWindowDisplayIndex(ui.render->window);
     float ddpi = 0.0f, hdpi = 0.0f, vdpi = 0.0f;
     if (SDL_GetDisplayDPI(display_index, &ddpi, &hdpi, &vdpi) == 0 && ddpi > 1.0f) {
         dpi_scale = ddpi / 96.0f;
     }
-    auto find_font_path = []() -> std::string {
-        const char* candidates[] = {
-            "third_party/fonts/DejaVuSans.ttf",
-            "../third_party/fonts/DejaVuSans.ttf",
-            "../../third_party/fonts/DejaVuSans.ttf",
-            "assets/fonts/DejaVuSans.ttf"
-        };
-        for (const char* c : candidates) {
-            if (std::filesystem::exists(c)) {
-                return std::string(c);
-            }
-        }
-        return std::string();
-    };
     std::string font_path = find_font_path();
     float base_font_px = (dpi_scale > 1.4f) ? 18.0f * dpi_scale : 16.0f * dpi_scale;
     io.Fonts->Clear();
@@ -374,176 +108,115 @@ int main(int argc, char** argv) {
     if (dpi_scale > 1.1f) {
         ImGui::GetStyle().ScaleAllSizes(dpi_scale * 0.9f);
     }
-    bool layout_initialized = false;
-    bool has_saved_layout = (io.IniFilename && std::filesystem::exists(io.IniFilename));
 
-    ImGui_ImplSDL2_InitForSDLRenderer(render->window, render->renderer);
-    ImGui_ImplSDLRenderer2_Init(render->renderer);
+    ImGui_ImplSDL2_InitForSDLRenderer(ui.render->window, ui.render->renderer);
+    ImGui_ImplSDLRenderer2_Init(ui.render->renderer);
+}
 
-    // Oscilloscope for a single probe in the center
-    Scope scope = {0};
-    if (!scope_init(&scope, sim->nx * scale)) {
-        std::fprintf(stderr, "Failed to initialise oscilloscope buffer\n");
-        ImGui_ImplSDLRenderer2_Shutdown();
-        ImGui_ImplSDL2_Shutdown();
-        ImGui::DestroyContext();
-        render_free(render);
-        material_library_shutdown();
-        simulation_bootstrap_shutdown(&bootstrap);
-        return 1;
-    }
-
-    if (headless.enabled) {
-        ensure_composer_initialized(&app);
-        app.composer_headless_verbose = headless.verbose;
-        if (headless.tmpl_idx == -2 && headless.layout_path[0]) {
-            if (!composer_load_layout_json(&app, headless.layout_path)) {
-                ui_log_add(&app, "Headless: failed to load layout '%s'", headless.layout_path);
-            }
-        } else if (headless.tmpl_idx >= 0) {
-            composer_apply_template(&app, app.composer_pages[0], headless.tmpl_idx);
-        }
-        ComposerPage& hp = app.composer_pages[0];
-        hp.output_format = headless.fmt;
-        hp.fps = std::clamp(headless.fps, 5, 60);
-        hp.frames = std::max(1, headless.frames);
-        hp.res_w = headless.res_w;
-        hp.res_h = headless.res_h;
-        std::snprintf(hp.output_name, sizeof(hp.output_name), "%s", headless.output_name);
-        // Log summary for headless runs
-        int total_items = 0;
-        for (const auto& p : app.composer_pages) total_items += (int)p.items.size();
-        if (headless.verbose) {
-            std::printf("Headless composer: pages=%zu items=%d fmt=%d fps=%d frames=%d res=%dx%d\n",
-                        app.composer_pages.size(),
-                        total_items,
-                        hp.output_format,
-                        hp.fps,
-                        hp.frames,
-                        hp.res_w,
-                        hp.res_h);
-        }
-        bool ok = true;
-        if (hp.frames > 1) {
-            ok = export_composer_animation(&app, render, sim, &scope, 0, false);
-        } else {
-            ok = export_composer_page(&app, render, sim, &scope, 0);
-        }
-        scope_free(&scope);
+/* Releases whatever init_session() managed to create. */
+static void shutdown_session(UiSession& ui) {
+    scope_free(&ui.scope);
+    if (ui.render) {
         ImGui_ImplSDLRenderer2_Shutdown();
         ImGui_ImplSDL2_Shutdown();
         ImPlot::DestroyContext();
         ImGui::DestroyContext();
-        render_free(render);
-        material_library_shutdown();
-        simulation_bootstrap_shutdown(&bootstrap);
+        if (ui.app.composer_preview_tex) {
+            SDL_DestroyTexture(ui.app.composer_preview_tex);
+            ui.app.composer_preview_tex = nullptr;
+        }
+        render_free(ui.render);
+    }
+    material_library_shutdown();
+    simulation_bootstrap_shutdown(&ui.bootstrap);
+}
+
+/* Needs ui.bootstrap; on failure the caller still has to call shutdown_session(). */
+static bool init_session(UiSession& ui) {
+    AppState& app = ui.app;
+    ui.sim = ui.bootstrap.sim;
+    if (!ui.sim) return false;
+
+    material_library_init();
+    wizard_init_from_config(ui.wizard, &ui.bootstrap.config);
+    app_state_init(app);
+
+    ui.scale = (int)std::lround(kDefaultViewportZoom);
+    ui.width = std::max(ui.sim->nx * ui.scale, kMinWindowWidth);
+    ui.height = std::max(ui.sim->ny * ui.scale, kMinWindowHeight);
+    app.viewport_zoom = kDefaultViewportZoom;
+
+    ui.render = render_init("emwave-c (ImGui)", ui.width, ui.height);
+    if (!ui.render) {
+        std::fprintf(stderr, "Failed to initialise SDL renderer for ImGui front-end\n");
+        return false;
+    }
+    SDL_GetWindowSize(ui.render->window, &app.window_width, &app.window_height);
+    ui.render->scale = ui.scale;
+    init_imgui(ui);
+
+    // Oscilloscope for a single probe in the center
+    if (!scope_init(&ui.scope, ui.sim->nx * ui.scale)) {
+        std::fprintf(stderr, "Failed to initialise oscilloscope buffer\n");
+        return false;
+    }
+
+    ui.vmax_smooth = (ui.sim->step_Ez_absmax > 0.0) ? ui.sim->step_Ez_absmax : 1.0;
+    ui.last_layout = app.viewport_layout;
+    ui.prev_counter = SDL_GetPerformanceCounter();
+    return true;
+}
+
+int main(int argc, char** argv) {
+    HeadlessComposerOpts headless = parse_headless_composer_args(argc, argv);
+    UiSession ui;
+    int bootstrap_status = simulation_bootstrap_from_args(argc, argv, &ui.bootstrap);
+    if (bootstrap_status == 0) return 0;  /* help shown or invalid config */
+    if (bootstrap_status < 0) return 1;
+
+    if (!init_session(ui)) {
+        shutdown_session(ui);
+        return 1;
+    }
+    if (headless.enabled) {
+        bool ok = run_headless_composer(ui, headless);
+        shutdown_session(ui);
         return ok ? 0 : 1;
     }
 
-    bool running = true;
-    bool paused = false;
-    int steps_per_frame = 5;      // Speed control
-    bool paint_mode = false;
-    int paint_material_id = -1;   // Material ID for painting (-1 legacy)
-    int paint_material_type = 0;  // Legacy: 0=PEC, 1=PMC, 2=dielectric
-    double paint_epsilon = 4.0;   // Legacy dielectric epsilon
-    int paint_brush_size = 3;     // Radius in grid cells
-    bool show_help_overlay = false;
-    bool dragging_source = false;
-    int dragged_source_idx = -1;
-    bool shift_right_panning = false;
-    int panning_viewport_idx = -1;
-    LayoutPreset current_layout = LAYOUT_POWER_USER;
-    bool layout_dirty = false;
-    ImGuiID last_dockspace_id = 0;
-    ThemePreset current_theme = THEME_PRESET_DARK_PRO;
-    int current_colormap = 0;     // 0=Classic, 1=Viridis, 2=Plasma
-    int current_accent = 0;       // 0-5 accent palette index
-    SDL_Color viewport_clear_color = theme_viewport_clear_color(current_theme);
-    bool auto_rescale = true;
-    bool hold_color = false;
-    bool hold_scope = false;
-    double vmax_smooth = sim->step_Ez_absmax;
-    if (vmax_smooth <= 0.0) vmax_smooth = 1.0;
-    double scope_vmax = 1.0;
-    ViewportLayout last_layout = app.viewport_layout;
+    ui.app.accent_color = accent_from_palette(ui.current_accent);
+    ui_render_set_colormap((ColorMapMode)ui.current_colormap);
+    refresh_theme(ui);
 
-    // Apply initial theme, accent, and colormap to both ImGui and SDL renderer
-    app.accent_color = accent_from_palette(current_accent);
-    apply_theme(current_theme, app.accent_color);
-    ThemeMode render_theme = (current_theme == THEME_PRESET_LIGHT) ? THEME_LIGHT : THEME_DARK;
-    ui_render_set_theme(render_theme, current_accent);
-    ui_render_set_colormap((ColorMapMode)current_colormap);
-    app.theme_preset = (int)current_theme;
+    AppState& app = ui.app;
+    WizardState& wizard = ui.wizard;
+    SimulationState*& sim = ui.sim;
+    RenderContext* render = ui.render;
+    ImGuiIO& io = ImGui::GetIO();
 
-    Uint64 perf_freq = SDL_GetPerformanceFrequency();
-    Uint64 prev = SDL_GetPerformanceCounter();
-    double fps_avg = 0.0;
-    int frame_counter = 0;
-
-    while (running) {
-        frame_counter++;
-        if (frame_counter <= 120) {
-            debug_logf("frame %d: viewport_valid=%d size=%.1fx%.1f layout=%d",
-                       frame_counter,
-                       app.viewport_valid ? 1 : 0,
-                       app.viewport_size.x,
-                       app.viewport_size.y,
-                       (int)app.viewport_layout);
-        }
-        compute_viewport_layout(&app, app.viewport_size);
-        bool layout_switched = (app.viewport_layout != last_layout);
-        if (layout_switched && app.viewport_layout == VIEWPORT_QUAD) {
-            const ViewportViz quad_defaults[4] = {
-                VIEWPORT_VIZ_EZ,     // A
-                VIEWPORT_VIZ_HX,     // B
-                VIEWPORT_VIZ_HY,     // C
-                VIEWPORT_VIZ_S_MAG    // D
-            };
-            for (int i = 0; i < 4; ++i) {
-                if (app.viewports[i].valid) {
-                    app.viewports[i].viz_mode = quad_defaults[i];
-                }
-            }
-            app.active_viewport_idx = 0;
-        }
-        last_layout = app.viewport_layout;
-        auto ensure_active_viewport = [&]() -> ViewportInstance* {
-            if (app.active_viewport_idx >= 0 &&
-                app.active_viewport_idx < 4 &&
-                app.viewports[app.active_viewport_idx].valid) {
-                return &app.viewports[app.active_viewport_idx];
-            }
-            for (int i = 0; i < 4; ++i) {
-                if (app.viewports[i].valid) {
-                    app.active_viewport_idx = i;
-                    return &app.viewports[i];
-                }
-            }
-            return nullptr;
-        };
-
+    while (ui.running) {
+        update_split_layout(ui);
         SDL_Event e;
         while (SDL_PollEvent(&e)) {
             ImGui_ImplSDL2_ProcessEvent(&e);
             if (e.type == SDL_QUIT) {
-                running = false;
+                ui.running = false;
             } else if (e.type == SDL_WINDOWEVENT) {
                 if (e.window.event == SDL_WINDOWEVENT_RESIZED ||
                     e.window.event == SDL_WINDOWEVENT_SIZE_CHANGED) {
                     int new_w = e.window.data1;
                     int new_h = e.window.data2;
-                    if (new_w < min_window_width) new_w = min_window_width;
-                    if (new_h < min_window_height) new_h = min_window_height;
+                    if (new_w < kMinWindowWidth) new_w = kMinWindowWidth;
+                    if (new_h < kMinWindowHeight) new_h = kMinWindowHeight;
                     app.window_width = new_w;
                     app.window_height = new_h;
-                    width = new_w;
-                    height = new_h;
+                    ui.width = new_w;
+                    ui.height = new_h;
                 } else if (e.window.event == SDL_WINDOWEVENT_MAXIMIZED ||
                            e.window.event == SDL_WINDOWEVENT_RESTORED) {
-                    SDL_GetWindowSize(render->window, &width, &height);
-                    app.window_width = width;
-                    app.window_height = height;
+                    SDL_GetWindowSize(render->window, &ui.width, &ui.height);
+                    app.window_width = ui.width;
+                    app.window_height = ui.height;
                 }
             } else if (e.type == SDL_MOUSEWHEEL) {
                 // Zoom with wheel on the hovered viewport (per-viewport).
@@ -561,7 +234,7 @@ int main(int argc, char** argv) {
                 int hit = (app.viewport_valid && sim) ? get_viewport_at_mouse(app, mx, my) : -1;
                 if (hit >= 0 && !over_toolbar) {
                     app.active_viewport_idx = hit;
-                    ViewportInstance* vp = ensure_active_viewport();
+                    ViewportInstance* vp = ensure_active_viewport(&app);
                     if (vp && vp->valid) {
                         float local_x = (float)mx - (app.viewport_pos.x + vp->pos.x);
                         float local_y = (float)my - (app.viewport_pos.y + vp->pos.y);
@@ -584,15 +257,9 @@ int main(int argc, char** argv) {
                                                     local_y,
                                                     mult,
                                                     true);
-                                if (app.sync_zoom) {
-                                    for (int i = 0; i < 4; ++i) {
-                                        if (!app.viewports[i].valid) continue;
-                                        app.viewports[i].zoom = vp->zoom;
-                                    }
-                                }
-                                scale = active_scale;
-                                app.hud_zoom_value = vp->zoom;
-                                app.hud_zoom_timer = 1.0f;
+                                sync_zoom_from(&app, *vp);
+                                ui.scale = active_scale;
+                                show_zoom_hud(&app, vp->zoom);
                             }
                         }
                     }
@@ -634,44 +301,44 @@ int main(int argc, char** argv) {
                             ui_log_add(&app, "Area tool: cancelled");
                             handled_globally = true;
                         } else {
-                            running = false;
+                            ui.running = false;
                             handled_globally = true;
                         }
                         break;
                     case SDLK_q:
-                        running = false;
+                        ui.running = false;
                         handled_globally = true;
                         break;
 
                     case SDLK_F1:
-                        show_help_overlay = !show_help_overlay;
+                        ui.show_help_overlay = !ui.show_help_overlay;
                         handled_globally = true;
                         break;
 
                     case SDLK_F2:
-                        current_layout = LAYOUT_BEGINNER;
-                        layout_dirty = true;
+                        ui.current_layout = LAYOUT_BEGINNER;
+                        ui.layout_dirty = true;
                         ui_log_add(&app, "Layout: Beginner");
                         handled_globally = true;
                         break;
 
                     case SDLK_F3:
-                        current_layout = LAYOUT_POWER_USER;
-                        layout_dirty = true;
+                        ui.current_layout = LAYOUT_POWER_USER;
+                        ui.layout_dirty = true;
                         ui_log_add(&app, "Layout: Power User");
                         handled_globally = true;
                         break;
 
                     case SDLK_F4:
-                        current_layout = LAYOUT_ANALYSIS;
-                        layout_dirty = true;
+                        ui.current_layout = LAYOUT_ANALYSIS;
+                        ui.layout_dirty = true;
                         ui_log_add(&app, "Layout: Analysis");
                         handled_globally = true;
                         break;
 
                     case SDLK_F7:
-                        current_layout = LAYOUT_CANVAS_FIRST;
-                        layout_dirty = true;
+                        ui.current_layout = LAYOUT_CANVAS_FIRST;
+                        ui.layout_dirty = true;
                         ui_log_add(&app, "Layout: Canvas First");
                         handled_globally = true;
                         break;
@@ -717,33 +384,33 @@ int main(int argc, char** argv) {
                                                      &cfg,
                                                      errbuf,
                                                      sizeof(errbuf))) {
-                            if (rebootstrap_simulation(&cfg, &bootstrap, &sim, &scope, scale)) {
+                            if (rebootstrap_simulation(&cfg, &ui.bootstrap, &sim, &ui.scope, ui.scale)) {
                                 wizard_init_from_config(wizard, &cfg);
                                 for (int i = 0; i < 4; ++i) {
                                     app.viewports[i].zoom = kDefaultViewportZoom;
                                     app.viewports[i].pan_x = 0.0f;
                                     app.viewports[i].pan_y = 0.0f;
                                 }
-                                scale = (int)std::lround(kDefaultViewportZoom);
-                                if (scale < 1) scale = 1;
-                                render->scale = scale;
+                                ui.scale = (int)std::lround(kDefaultViewportZoom);
+                                if (ui.scale < 1) ui.scale = 1;
+                                render->scale = ui.scale;
 
                                 // Resize window to match new grid
-                                width = sim->nx * scale;
-                                height = sim->ny * scale;
-                                if (width < min_window_width) width = min_window_width;
-                                if (height < min_window_height) height = min_window_height;
-                                SDL_SetWindowSize(render->window, width, height);
-                                app.window_width = width;
-                                app.window_height = height;
+                                ui.width = sim->nx * ui.scale;
+                                ui.height = sim->ny * ui.scale;
+                                if (ui.width < kMinWindowWidth) ui.width = kMinWindowWidth;
+                                if (ui.height < kMinWindowHeight) ui.height = kMinWindowHeight;
+                                SDL_SetWindowSize(render->window, ui.width, ui.height);
+                                app.window_width = ui.width;
+                                app.window_height = ui.height;
 
                                 // Reset visualization scaling
-                                vmax_smooth = sim->step_Ez_absmax;
-                                if (vmax_smooth <= 0.0) vmax_smooth = 1.0;
-                                scope_vmax = 1.0;
-                                auto_rescale = true;
-                                hold_color = false;
-                                hold_scope = false;
+                                ui.vmax_smooth = sim->step_Ez_absmax;
+                                if (ui.vmax_smooth <= 0.0) ui.vmax_smooth = 1.0;
+                                ui.scope_vmax = 1.0;
+                                ui.auto_rescale = true;
+                                ui.hold_color = false;
+                                ui.hold_scope = false;
 
                                 ui_log_add(&app, "Loaded: waveguide.json");
                             } else {
@@ -764,33 +431,33 @@ int main(int argc, char** argv) {
                                                      &cfg,
                                                      errbuf,
                                                      sizeof(errbuf))) {
-                            if (rebootstrap_simulation(&cfg, &bootstrap, &sim, &scope, scale)) {
+                            if (rebootstrap_simulation(&cfg, &ui.bootstrap, &sim, &ui.scope, ui.scale)) {
                                 wizard_init_from_config(wizard, &cfg);
                                 for (int i = 0; i < 4; ++i) {
                                     app.viewports[i].zoom = kDefaultViewportZoom;
                                     app.viewports[i].pan_x = 0.0f;
                                     app.viewports[i].pan_y = 0.0f;
                                 }
-                                scale = (int)std::lround(kDefaultViewportZoom);
-                                if (scale < 1) scale = 1;
-                                render->scale = scale;
+                                ui.scale = (int)std::lround(kDefaultViewportZoom);
+                                if (ui.scale < 1) ui.scale = 1;
+                                render->scale = ui.scale;
 
                                 // Resize window to match new grid
-                                width = sim->nx * scale;
-                                height = sim->ny * scale;
-                                if (width < min_window_width) width = min_window_width;
-                                if (height < min_window_height) height = min_window_height;
-                                SDL_SetWindowSize(render->window, width, height);
-                                app.window_width = width;
-                                app.window_height = height;
+                                ui.width = sim->nx * ui.scale;
+                                ui.height = sim->ny * ui.scale;
+                                if (ui.width < kMinWindowWidth) ui.width = kMinWindowWidth;
+                                if (ui.height < kMinWindowHeight) ui.height = kMinWindowHeight;
+                                SDL_SetWindowSize(render->window, ui.width, ui.height);
+                                app.window_width = ui.width;
+                                app.window_height = ui.height;
 
                                 // Reset visualization scaling
-                                vmax_smooth = sim->step_Ez_absmax;
-                                if (vmax_smooth <= 0.0) vmax_smooth = 1.0;
-                                scope_vmax = 1.0;
-                                auto_rescale = true;
-                                hold_color = false;
-                                hold_scope = false;
+                                ui.vmax_smooth = sim->step_Ez_absmax;
+                                if (ui.vmax_smooth <= 0.0) ui.vmax_smooth = 1.0;
+                                ui.scope_vmax = 1.0;
+                                ui.auto_rescale = true;
+                                ui.hold_color = false;
+                                ui.hold_scope = false;
 
                                 ui_log_add(&app, "Loaded: cpw_filter.json");
                             } else {
@@ -828,64 +495,52 @@ int main(int argc, char** argv) {
                 // ============================================================
                 if (!handled_globally && !io.WantCaptureKeyboard) {
                     SDL_Keymod mod = SDL_GetModState();
-                    ViewportInstance* active_vp = ensure_active_viewport();
-                    int active_scale = active_vp ? (int)std::lround(active_vp->zoom) : scale;
+                    ViewportInstance* active_vp = ensure_active_viewport(&app);
+                    int active_scale = active_vp ? (int)std::lround(active_vp->zoom) : ui.scale;
                     if (active_scale < 1) active_scale = 1;
-                        switch (key) {
-                            case SDLK_EQUALS:
-                            case SDLK_KP_PLUS:
-                                if (mod & KMOD_CTRL) {
-                                    if (app.viewport_valid && sim && active_vp) {
-                                        float focus_x = active_vp->size.x * 0.5f;
-                                        float focus_y = active_vp->size.y * 0.5f;
-                                        apply_zoom_at_point(active_vp,
-                                                            render,
-                                                            sim,
-                                                            &active_scale,
-                                                            focus_x,
-                                                            focus_y,
-                                                            1.2f,
-                                                            false);
-                                        if (app.sync_zoom) {
-                                            for (int i = 0; i < 4; ++i) {
-                                                if (!app.viewports[i].valid) continue;
-                                                app.viewports[i].zoom = active_vp->zoom;
-                                            }
-                                        }
-                                        scale = active_scale;
-                                        app.hud_zoom_value = active_vp->zoom;
-                                        app.hud_zoom_timer = 1.0f;
-                                    }
-                                    break;
+                    switch (key) {
+                        case SDLK_EQUALS:
+                        case SDLK_KP_PLUS:
+                            if (mod & KMOD_CTRL) {
+                                if (app.viewport_valid && sim && active_vp) {
+                                    float focus_x = active_vp->size.x * 0.5f;
+                                    float focus_y = active_vp->size.y * 0.5f;
+                                    apply_zoom_at_point(active_vp,
+                                                        render,
+                                                        sim,
+                                                        &active_scale,
+                                                        focus_x,
+                                                        focus_y,
+                                                        1.2f,
+                                                        false);
+                                    sync_zoom_from(&app, *active_vp);
+                                    ui.scale = active_scale;
+                                    show_zoom_hud(&app, active_vp->zoom);
                                 }
+                                break;
+                            }
                             break;
 
                         case SDLK_MINUS:
                         case SDLK_KP_MINUS:
-                                if (mod & KMOD_CTRL) {
-                                    if (app.viewport_valid && sim && active_vp) {
-                                        float focus_x = active_vp->size.x * 0.5f;
-                                        float focus_y = active_vp->size.y * 0.5f;
-                                        apply_zoom_at_point(active_vp,
-                                                            render,
-                                                            sim,
-                                                            &active_scale,
-                                                            focus_x,
-                                                            focus_y,
-                                                            0.8f,
-                                                            false);
-                                        if (app.sync_zoom) {
-                                            for (int i = 0; i < 4; ++i) {
-                                                if (!app.viewports[i].valid) continue;
-                                                app.viewports[i].zoom = active_vp->zoom;
-                                            }
-                                        }
-                                        scale = active_scale;
-                                        app.hud_zoom_value = active_vp->zoom;
-                                        app.hud_zoom_timer = 1.0f;
-                                    }
-                                    break;
+                            if (mod & KMOD_CTRL) {
+                                if (app.viewport_valid && sim && active_vp) {
+                                    float focus_x = active_vp->size.x * 0.5f;
+                                    float focus_y = active_vp->size.y * 0.5f;
+                                    apply_zoom_at_point(active_vp,
+                                                        render,
+                                                        sim,
+                                                        &active_scale,
+                                                        focus_x,
+                                                        focus_y,
+                                                        0.8f,
+                                                        false);
+                                    sync_zoom_from(&app, *active_vp);
+                                    ui.scale = active_scale;
+                                    show_zoom_hud(&app, active_vp->zoom);
                                 }
+                                break;
+                            }
                             break;
 
                         case SDLK_LEFT:
@@ -893,15 +548,8 @@ int main(int argc, char** argv) {
                                 float pan_step = (mod & KMOD_SHIFT) ? 50.0f : 10.0f;
                                 active_vp->pan_x += pan_step;
                                 clamp_pan_offset(active_vp, sim, active_scale);
-                                if (app.sync_pan) {
-                                    for (int i = 0; i < 4; ++i) {
-                                        if (!app.viewports[i].valid) continue;
-                                        app.viewports[i].pan_x = active_vp->pan_x;
-                                        app.viewports[i].pan_y = active_vp->pan_y;
-                                    }
-                                }
-                                app.hud_pan_value = ImVec2(active_vp->pan_x, active_vp->pan_y);
-                                app.hud_pan_timer = 1.0f;
+                                sync_pan_from(&app, *active_vp);
+                                show_pan_hud(&app, *active_vp);
                             }
                             break;
                         case SDLK_RIGHT:
@@ -909,15 +557,8 @@ int main(int argc, char** argv) {
                                 float pan_step = (mod & KMOD_SHIFT) ? 50.0f : 10.0f;
                                 active_vp->pan_x -= pan_step;
                                 clamp_pan_offset(active_vp, sim, active_scale);
-                                if (app.sync_pan) {
-                                    for (int i = 0; i < 4; ++i) {
-                                        if (!app.viewports[i].valid) continue;
-                                        app.viewports[i].pan_x = active_vp->pan_x;
-                                        app.viewports[i].pan_y = active_vp->pan_y;
-                                    }
-                                }
-                                app.hud_pan_value = ImVec2(active_vp->pan_x, active_vp->pan_y);
-                                app.hud_pan_timer = 1.0f;
+                                sync_pan_from(&app, *active_vp);
+                                show_pan_hud(&app, *active_vp);
                             }
                             break;
                         case SDLK_UP:
@@ -925,15 +566,8 @@ int main(int argc, char** argv) {
                                 float pan_step = (mod & KMOD_SHIFT) ? 50.0f : 10.0f;
                                 active_vp->pan_y += pan_step;
                                 clamp_pan_offset(active_vp, sim, active_scale);
-                                if (app.sync_pan) {
-                                    for (int i = 0; i < 4; ++i) {
-                                        if (!app.viewports[i].valid) continue;
-                                        app.viewports[i].pan_x = active_vp->pan_x;
-                                        app.viewports[i].pan_y = active_vp->pan_y;
-                                    }
-                                }
-                                app.hud_pan_value = ImVec2(active_vp->pan_x, active_vp->pan_y);
-                                app.hud_pan_timer = 1.0f;
+                                sync_pan_from(&app, *active_vp);
+                                show_pan_hud(&app, *active_vp);
                             }
                             break;
                         case SDLK_DOWN:
@@ -941,15 +575,8 @@ int main(int argc, char** argv) {
                                 float pan_step = (mod & KMOD_SHIFT) ? 50.0f : 10.0f;
                                 active_vp->pan_y -= pan_step;
                                 clamp_pan_offset(active_vp, sim, active_scale);
-                                if (app.sync_pan) {
-                                    for (int i = 0; i < 4; ++i) {
-                                        if (!app.viewports[i].valid) continue;
-                                        app.viewports[i].pan_x = active_vp->pan_x;
-                                        app.viewports[i].pan_y = active_vp->pan_y;
-                                    }
-                                }
-                                app.hud_pan_value = ImVec2(active_vp->pan_x, active_vp->pan_y);
-                                app.hud_pan_timer = 1.0f;
+                                sync_pan_from(&app, *active_vp);
+                                show_pan_hud(&app, *active_vp);
                             }
                             break;
 
@@ -969,7 +596,7 @@ int main(int argc, char** argv) {
                                     }
                                     active_scale = (int)std::lround(kDefaultViewportZoom);
                                     if (active_scale < 1) active_scale = 1;
-                                    scale = active_scale;
+                                    ui.scale = active_scale;
                                     app.hud_zoom_value = kDefaultViewportZoom;
                                     app.hud_pan_value = ImVec2(0.0f, 0.0f);
                                     app.hud_zoom_timer = 1.0f;
@@ -981,7 +608,7 @@ int main(int argc, char** argv) {
 
                         // Simulation controls
                         case SDLK_SPACE:
-                            paused = !paused;
+                            ui.paused = !ui.paused;
                             break;
 
                         // Source toggles
@@ -1017,7 +644,7 @@ int main(int argc, char** argv) {
                                     SDL_GetMouseState(&mx, &my);
                                     int hit = get_viewport_at_mouse(app, mx, my);
                                     if (hit >= 0) app.active_viewport_idx = hit;
-                                    ViewportInstance* vp = ensure_active_viewport();
+                                    ViewportInstance* vp = ensure_active_viewport(&app);
                                     if (vp) {
                                         int scale_local = (int)std::lround(vp->zoom);
                                         if (scale_local < 1) scale_local = 1;
@@ -1050,13 +677,13 @@ int main(int argc, char** argv) {
                             }
                             sources_cycle_type(sim->sources);
                             fdtd_clear_fields(sim);
-                            scope_clear(&scope);
+                            scope_clear(&ui.scope);
                             ui_log_add(&app, "Cycled source type");
                             break;
                         case SDLK_f:
                             sources_cycle_type(sim->sources);
                             fdtd_clear_fields(sim);
-                            scope_clear(&scope);
+                            scope_clear(&ui.scope);
                             ui_log_add(&app, "Cycled source type");
                             break;
 
@@ -1064,7 +691,7 @@ int main(int argc, char** argv) {
                         case SDLK_r:
                             if (mod & KMOD_CTRL) {
                                 fdtd_reset(sim);
-                                scope_clear(&scope);
+                                scope_clear(&ui.scope);
                                 reapply_all_sources(sim, &wizard);
                                 ui_log_add(&app, "Simulation reset");
                             } else {
@@ -1074,15 +701,15 @@ int main(int argc, char** argv) {
                                            app.ruler_mode ? "ON (click two points)" : "OFF");
                             }
                             break;
-                    case SDLK_c:
-                        fdtd_clear_fields(sim);
-                        scope_clear(&scope);
-                        reapply_all_sources(sim, &wizard);
-                        ui_log_add(&app, "Fields cleared");
-                        break;
+                        case SDLK_c:
+                            fdtd_clear_fields(sim);
+                            scope_clear(&ui.scope);
+                            reapply_all_sources(sim, &wizard);
+                            ui_log_add(&app, "Fields cleared");
+                            break;
 
                         // Auto-rescale modes
-                    case SDLK_a:
+                        case SDLK_a:
                             if (mod & KMOD_SHIFT) {
                                 app.area_mode = !app.area_mode;
                                 app.current_area.vertices.clear();
@@ -1093,28 +720,28 @@ int main(int argc, char** argv) {
                                     ui_log_add(&app, "Area tool: OFF");
                                 }
                             } else {
-                                auto_rescale = true;
-                                hold_color = false;
-                                hold_scope = false;
+                                ui.auto_rescale = true;
+                                ui.hold_color = false;
+                                ui.hold_scope = false;
                                 ui_log_add(&app, "Rescale mode: Auto (A)");
                             }
                             break;
                         case SDLK_h:
-                            auto_rescale = false;
-                            hold_color = true;
-                            hold_scope = false;
+                            ui.auto_rescale = false;
+                            ui.hold_color = true;
+                            ui.hold_scope = false;
                             ui_log_add(&app, "Rescale mode: Hold Color (H)");
                             break;
                         case SDLK_j:
-                            auto_rescale = false;
-                            hold_color = false;
-                            hold_scope = true;
+                            ui.auto_rescale = false;
+                            ui.hold_color = false;
+                            ui.hold_scope = true;
                             ui_log_add(&app, "Rescale mode: Hold Scope (J)");
                             break;
                         case SDLK_l:
-                            auto_rescale = false;
-                            hold_color = false;
-                            hold_scope = false;
+                            ui.auto_rescale = false;
+                            ui.hold_color = false;
+                            ui.hold_scope = false;
                             ui_log_add(&app, "Rescale mode: Manual (L)");
                             break;
 
@@ -1141,7 +768,7 @@ int main(int argc, char** argv) {
                                 cpml_zero_psi(sim);
                             }
                             fdtd_clear_fields(sim);
-                            scope_clear(&scope);
+                            scope_clear(&ui.scope);
                             ui_log_add(&app, "CPML preset %d applied", idx + 1);
                             break;
                         }
@@ -1155,62 +782,56 @@ int main(int argc, char** argv) {
                         // Material painting mode
                         case SDLK_m:
                         case SDLK_u:
-                            paint_mode = !paint_mode;
-                            ui_log_add(&app, "Paint mode: %s", paint_mode ? "ON" : "OFF");
+                            ui.paint_mode = !ui.paint_mode;
+                            ui_log_add(&app, "Paint mode: %s", ui.paint_mode ? "ON" : "OFF");
                             break;
                         case SDLK_i:
-                            if (paint_mode && paint_material_id < 0) {
-                                paint_material_type = (paint_material_type + 1) % 3;
-                                const char* mlabel = (paint_material_type == 0)
+                            if (ui.paint_mode && ui.paint_material_id < 0) {
+                                ui.paint_material_type = (ui.paint_material_type + 1) % 3;
+                                const char* mlabel = (ui.paint_material_type == 0)
                                                          ? "PEC"
-                                                         : (paint_material_type == 1) ? "PMC"
+                                                         : (ui.paint_material_type == 1) ? "PMC"
                                                                                       : "Dielectric";
                                 ui_log_add(&app, "Paint type: %s (legacy mode)", mlabel);
                             }
                             break;
                         case SDLK_o:
-                            if (paint_mode && paint_material_type == 2 && paint_material_id < 0) {
-                                paint_epsilon -= 0.5;
-                                if (paint_epsilon < 1.0) paint_epsilon = 1.0;
-                                ui_log_add(&app, "Paint epsilon: %.1f", paint_epsilon);
+                            if (ui.paint_mode && ui.paint_material_type == 2 && ui.paint_material_id < 0) {
+                                ui.paint_epsilon -= 0.5;
+                                if (ui.paint_epsilon < 1.0) ui.paint_epsilon = 1.0;
+                                ui_log_add(&app, "Paint epsilon: %.1f", ui.paint_epsilon);
                             }
                             break;
                         case SDLK_p:
-                            if (paint_mode && paint_material_type == 2 && paint_material_id < 0) {
-                                paint_epsilon += 0.5;
-                                if (paint_epsilon > 20.0) paint_epsilon = 20.0;
-                                ui_log_add(&app, "Paint epsilon: %.1f", paint_epsilon);
+                            if (ui.paint_mode && ui.paint_material_type == 2 && ui.paint_material_id < 0) {
+                                ui.paint_epsilon += 0.5;
+                                if (ui.paint_epsilon > 20.0) ui.paint_epsilon = 20.0;
+                                ui_log_add(&app, "Paint epsilon: %.1f", ui.paint_epsilon);
                             }
                             break;
 
                         // Visual controls
                         case SDLK_b:
-                            current_theme = (ThemePreset)(((int)current_theme + 1) % 4);
-                            apply_theme(current_theme, app.accent_color);
-                            viewport_clear_color = theme_viewport_clear_color(current_theme);
-                            render_theme = (current_theme == THEME_PRESET_LIGHT) ? THEME_LIGHT : THEME_DARK;
-                            ui_render_set_theme(render_theme, current_accent);
-                            app.theme_preset = (int)current_theme;
-                            ui_log_add(&app, "Theme: %s", theme_preset_name(current_theme));
+                            ui.current_theme = (ThemePreset)(((int)ui.current_theme + 1) % 4);
+                            refresh_theme(ui);
+                            ui_log_add(&app, "Theme: %s", theme_preset_name(ui.current_theme));
                             break;
                         case SDLK_k: {
                             int shift = (SDL_GetModState() & KMOD_SHIFT) ? -1 : 1;
-                            current_colormap =
-                                (current_colormap + shift + kColormapCount) % kColormapCount;
-                            ui_render_set_colormap((ColorMapMode)current_colormap);
+                            ui.current_colormap =
+                                (ui.current_colormap + shift + kColormapCount) % kColormapCount;
+                            ui_render_set_colormap((ColorMapMode)ui.current_colormap);
                             ui_log_add(&app, "Colormap: %s",
-                                       kColormapNames[current_colormap]);
+                                       kColormapNames[ui.current_colormap]);
                             break;
                         }
                         case SDLK_v: {
                             int shift = (SDL_GetModState() & KMOD_SHIFT) ? -1 : 1;
-                            current_accent =
-                                (current_accent + shift + 6) % 6;
-                            app.accent_color = accent_from_palette(current_accent);
-                            apply_theme(current_theme, app.accent_color);
-                            render_theme = (current_theme == THEME_PRESET_LIGHT) ? THEME_LIGHT : THEME_DARK;
-                            ui_render_set_theme(render_theme, current_accent);
-                            ui_log_add(&app, "Accent: %s", ACCENT_NAMES[current_accent]);
+                            ui.current_accent =
+                                (ui.current_accent + shift + 6) % 6;
+                            app.accent_color = accent_from_palette(ui.current_accent);
+                            refresh_theme(ui);
+                            ui_log_add(&app, "Accent: %s", ACCENT_NAMES[ui.current_accent]);
                             break;
                         }
 
@@ -1237,12 +858,12 @@ int main(int argc, char** argv) {
                         case SDLK_KP_6:
                         case SDLK_KP_7:
                         case SDLK_KP_8:
-                            if (paint_mode) {
+                            if (ui.paint_mode) {
                                 int idx = key - SDLK_KP_1;
                                 const Material* mat = material_library_get_by_index(idx);
                                 if (mat) {
-                                    paint_material_id = mat->id;
-                                    app.paint_material_id = paint_material_id;
+                                    ui.paint_material_id = mat->id;
+                                    app.paint_material_id = ui.paint_material_id;
                                     ui_log_add(&app, "Paint material: %s", mat->name);
                                 }
                             }
@@ -1271,14 +892,14 @@ int main(int argc, char** argv) {
                 int hit = get_viewport_at_mouse(app, mx, my);
                 if (hit < 0) continue;
                 app.active_viewport_idx = hit;
-                ViewportInstance* vp = ensure_active_viewport();
+                ViewportInstance* vp = ensure_active_viewport(&app);
                 if (!vp) continue;
                 float local_x = (float)mx - (app.viewport_pos.x + vp->pos.x);
                 float local_y = (float)my - (app.viewport_pos.y + vp->pos.y);
                 if (local_x >= 0.0f && local_y >= 0.0f &&
                     local_x < vp->size.x && local_y < vp->size.y) {
                     app.viewport_panning = true;
-                    panning_viewport_idx = app.active_viewport_idx;
+                    ui.panning_viewport_idx = app.active_viewport_idx;
                     app.pan_start_mouse = ImVec2((float)mx, (float)my);
                     app.pan_start_offset = ImVec2(vp->pan_x, vp->pan_y);
                 }
@@ -1304,15 +925,15 @@ int main(int argc, char** argv) {
                     int my = e.button.y;
                     int hit = get_viewport_at_mouse(app, mx, my);
                     if (hit >= 0) app.active_viewport_idx = hit;
-                    ViewportInstance* vp = ensure_active_viewport();
+                    ViewportInstance* vp = ensure_active_viewport(&app);
                     if (!vp) continue;
                     float local_x = (float)mx - (app.viewport_pos.x + vp->pos.x);
                     float local_y = (float)my - (app.viewport_pos.y + vp->pos.y);
                     if (local_x >= 0.0f && local_y >= 0.0f &&
                         local_x < vp->size.x && local_y < vp->size.y) {
-                        shift_right_panning = true;
+                        ui.shift_right_panning = true;
                         app.viewport_panning = true;
-                        panning_viewport_idx = app.active_viewport_idx;
+                        ui.panning_viewport_idx = app.active_viewport_idx;
                         app.pan_start_mouse = ImVec2((float)mx, (float)my);
                         app.pan_start_offset = ImVec2(vp->pan_x, vp->pan_y);
                     }
@@ -1321,7 +942,7 @@ int main(int argc, char** argv) {
                     int my = e.button.y;
                     int hit = get_viewport_at_mouse(app, mx, my);
                     if (hit >= 0) app.active_viewport_idx = hit;
-                    ViewportInstance* vp = ensure_active_viewport();
+                    ViewportInstance* vp = ensure_active_viewport(&app);
                     if (!vp) continue;
                     int scale_local = (int)std::lround(vp->zoom);
                     if (scale_local < 1) scale_local = 1;
@@ -1349,7 +970,7 @@ int main(int argc, char** argv) {
                             app.context_menu_cell_j = iy;
                         }
                     }
-        }
+                }
             } else if (e.type == SDL_MOUSEBUTTONDOWN && e.button.button == SDL_BUTTON_LEFT) {
                 if (!app.viewport_valid) {
                     continue;
@@ -1360,14 +981,14 @@ int main(int argc, char** argv) {
                     int hit = get_viewport_at_mouse(app, mx, my);
                     if (hit < 0) continue;
                     app.active_viewport_idx = hit;
-                    ViewportInstance* vp = ensure_active_viewport();
+                    ViewportInstance* vp = ensure_active_viewport(&app);
                     if (!vp) continue;
                     float local_x = (float)mx - (app.viewport_pos.x + vp->pos.x);
                     float local_y = (float)my - (app.viewport_pos.y + vp->pos.y);
                     if (local_x >= 0.0f && local_y >= 0.0f &&
                         local_x < vp->size.x && local_y < vp->size.y) {
                         app.viewport_panning = true;
-                        panning_viewport_idx = app.active_viewport_idx;
+                        ui.panning_viewport_idx = app.active_viewport_idx;
                         app.pan_start_mouse = ImVec2((float)mx, (float)my);
                         app.pan_start_offset = ImVec2(vp->pan_x, vp->pan_y);
                         continue;
@@ -1376,20 +997,20 @@ int main(int argc, char** argv) {
 
                 int mx = e.button.x;
                 int my = e.button.y;
-            if (app.toolbar_valid) {
-                float tx0 = app.toolbar_screen_min.x;
-                float ty0 = app.toolbar_screen_min.y;
-                float tx1 = tx0 + app.toolbar_screen_size.x;
-                float ty1 = ty0 + app.toolbar_screen_size.y;
-                if ((float)mx >= tx0 && (float)mx <= tx1 &&
-                    (float)my >= ty0 && (float)my <= ty1) {
-                    continue;  // Ignore clicks on the viewport toolbar
+                if (app.toolbar_valid) {
+                    float tx0 = app.toolbar_screen_min.x;
+                    float ty0 = app.toolbar_screen_min.y;
+                    float tx1 = tx0 + app.toolbar_screen_size.x;
+                    float ty1 = ty0 + app.toolbar_screen_size.y;
+                    if ((float)mx >= tx0 && (float)mx <= tx1 &&
+                        (float)my >= ty0 && (float)my <= ty1) {
+                        continue;  // Ignore clicks on the viewport toolbar
+                    }
                 }
-            }
-            int hit = get_viewport_at_mouse(app, mx, my);
-            if (hit < 0) continue;
+                int hit = get_viewport_at_mouse(app, mx, my);
+                if (hit < 0) continue;
                 app.active_viewport_idx = hit;
-                ViewportInstance* vp = ensure_active_viewport();
+                ViewportInstance* vp = ensure_active_viewport(&app);
                 if (!vp) continue;
                 int scale_local = (int)std::lround(vp->zoom);
                 if (scale_local < 1) scale_local = 1;
@@ -1477,18 +1098,18 @@ int main(int argc, char** argv) {
                         app.new_source_cell_i = ix;
                         app.new_source_cell_j = iy;
                         app.new_source_field = 0; // default Ez
-                    app.new_source_type = (int)SRC_CW;
-                    app.new_source_tab = 0;
-                    // Use simulation frequency if available
-                    float f_ghz = (sim->freq > 0.0) ? (float)(sim->freq * 1e-9) : 1.0f;
-                    if (f_ghz <= 0.0f) f_ghz = 1.0f;
-                    app.new_source_amp = 1.0f;
-                    app.new_source_freq_ghz = f_ghz;
-                    app.new_source_phase_deg = 0.0f;
+                        app.new_source_type = (int)SRC_CW;
+                        app.new_source_tab = 0;
+                        // Use simulation frequency if available
+                        float f_ghz = (sim->freq > 0.0) ? (float)(sim->freq * 1e-9) : 1.0f;
+                        if (f_ghz <= 0.0f) f_ghz = 1.0f;
+                        app.new_source_amp = 1.0f;
+                        app.new_source_freq_ghz = f_ghz;
+                        app.new_source_phase_deg = 0.0f;
                         app.new_source_sigma2 = 4.0f;
                         app.new_source_expr[0] = '\0'; // start empty; templates filled only in Expression tab
-                        app.new_source_pause_was_paused = paused;
-                        paused = true;
+                        app.new_source_pause_was_paused = ui.paused;
+                        ui.paused = true;
                         app.new_source_request_open = true;
                         app.new_source_modal_open = true;
                         continue;
@@ -1525,11 +1146,11 @@ int main(int argc, char** argv) {
                     app.last_click_j = iy;
 
                     // PRIORITY 1: Check for source drag (only if NOT in paint mode)
-                    if (!paint_mode) {
+                    if (!ui.paint_mode) {
                         int hit_source = find_source_at_position(sim, ix, iy, 5);
                         if (hit_source >= 0) {
-                            dragging_source = true;
-                            dragged_source_idx = hit_source;
+                            ui.dragging_source = true;
+                            ui.dragged_source_idx = hit_source;
                             app.selected_source = hit_source;
                             if (hit_source < wizard.cfg.source_count) {
                                 double nx1 = (sim->nx > 1) ? (double)(sim->nx - 1) : 1.0;
@@ -1544,16 +1165,16 @@ int main(int argc, char** argv) {
                     }
 
                     // PRIORITY 2: Paint mode (if active)
-                    if (paint_mode) {
-                        if (paint_material_id >= 0) {
-                            apply_paint_with_material(sim, ix, iy, paint_brush_size, paint_material_id);
+                    if (ui.paint_mode) {
+                        if (ui.paint_material_id >= 0) {
+                            apply_paint_with_material(sim, ix, iy, ui.paint_brush_size, ui.paint_material_id);
                         } else {
                             apply_selected_paint(sim,
                                                  ix,
                                                  iy,
-                                                 paint_brush_size,
-                                                 paint_material_type,
-                                                 paint_epsilon);
+                                                 ui.paint_brush_size,
+                                                 ui.paint_material_type,
+                                                 ui.paint_epsilon);
                         }
                     }
 
@@ -1594,7 +1215,7 @@ int main(int argc, char** argv) {
                             r.y1 = (double)(j1 + 1) / ny_d;
                             app.block_first_set = false;
 
-                            apply_wizard_materials_to_sim(wizard, &bootstrap, sim);
+                            apply_wizard_materials_to_sim(wizard, &ui.bootstrap, sim);
                         }
                     }
                 }
@@ -1604,12 +1225,12 @@ int main(int argc, char** argv) {
                         continue;
                     }
                     ViewportInstance* vp = nullptr;
-                    if (panning_viewport_idx >= 0 &&
-                        panning_viewport_idx < 4 &&
-                        app.viewports[panning_viewport_idx].valid) {
-                        vp = &app.viewports[panning_viewport_idx];
+                    if (ui.panning_viewport_idx >= 0 &&
+                        ui.panning_viewport_idx < 4 &&
+                        app.viewports[ui.panning_viewport_idx].valid) {
+                        vp = &app.viewports[ui.panning_viewport_idx];
                     } else {
-                        vp = ensure_active_viewport();
+                        vp = ensure_active_viewport(&app);
                     }
                     if (!vp) continue;
                     int scale_local = (int)std::lround(vp->zoom);
@@ -1619,22 +1240,14 @@ int main(int argc, char** argv) {
                     vp->pan_x = app.pan_start_offset.x + delta_x;
                     vp->pan_y = app.pan_start_offset.y + delta_y;
                     clamp_pan_offset(vp, sim, scale_local);
-                    if (app.sync_pan) {
-                        for (int i = 0; i < 4; ++i) {
-                            if (!app.viewports[i].valid) continue;
-                            if (i == panning_viewport_idx) continue;
-                            app.viewports[i].pan_x = vp->pan_x;
-                            app.viewports[i].pan_y = vp->pan_y;
-                        }
-                    }
-                    app.hud_pan_value = ImVec2(vp->pan_x, vp->pan_y);
-                    app.hud_pan_timer = 1.0f;
+                    sync_pan_from(&app, *vp);
+                    show_pan_hud(&app, *vp);
                     continue;
                 }
                 // Handle source dragging first
-                if (dragging_source &&
-                    dragged_source_idx >= 0 &&
-                    dragged_source_idx < MAX_SRC) {
+                if (ui.dragging_source &&
+                    ui.dragged_source_idx >= 0 &&
+                    ui.dragged_source_idx < MAX_SRC) {
                     if (!app.viewport_valid) {
                         continue;
                     }
@@ -1643,7 +1256,7 @@ int main(int argc, char** argv) {
                     int my = e.motion.y;
                     int hit = get_viewport_at_mouse(app, mx, my);
                     if (hit >= 0) app.active_viewport_idx = hit;
-                    ViewportInstance* vp = ensure_active_viewport();
+                    ViewportInstance* vp = ensure_active_viewport(&app);
                     if (!vp) continue;
                     int scale_local = (int)std::lround(vp->zoom);
                     if (scale_local < 1) scale_local = 1;
@@ -1667,20 +1280,20 @@ int main(int argc, char** argv) {
                     if (iy < 1) iy = 1;
                     if (iy >= sim->ny - 1) iy = sim->ny - 2;
 
-                    sim->sources[dragged_source_idx].ix = ix;
-                    sim->sources[dragged_source_idx].iy = iy;
+                    sim->sources[ui.dragged_source_idx].ix = ix;
+                    sim->sources[ui.dragged_source_idx].iy = iy;
 
-                    if (dragged_source_idx < wizard.cfg.source_count) {
+                    if (ui.dragged_source_idx < wizard.cfg.source_count) {
                         double nx1 = (sim->nx > 1) ? (double)(sim->nx - 1) : 1.0;
                         double ny1 = (sim->ny > 1) ? (double)(sim->ny - 1) : 1.0;
-                        wizard.cfg.source_configs[dragged_source_idx].x =
+                        wizard.cfg.source_configs[ui.dragged_source_idx].x =
                             (double)ix / nx1;
-                        wizard.cfg.source_configs[dragged_source_idx].y =
+                        wizard.cfg.source_configs[ui.dragged_source_idx].y =
                             (double)iy / ny1;
                     }
                 }
                 // Then handle paint drag
-                else if (paint_mode &&
+                else if (ui.paint_mode &&
                          (e.motion.state & SDL_BUTTON_LMASK)) {
                     if (!app.viewport_valid) {
                         continue;
@@ -1689,7 +1302,7 @@ int main(int argc, char** argv) {
                     int my = e.motion.y;
                     int hit = get_viewport_at_mouse(app, mx, my);
                     if (hit >= 0) app.active_viewport_idx = hit;
-                    ViewportInstance* vp = ensure_active_viewport();
+                    ViewportInstance* vp = ensure_active_viewport(&app);
                     if (!vp) continue;
                     int scale_local = (int)std::lround(vp->zoom);
                     if (scale_local < 1) scale_local = 1;
@@ -1709,46 +1322,46 @@ int main(int argc, char** argv) {
                     if (ix < 0 || iy < 0 || ix >= sim->nx || iy >= sim->ny) {
                         continue;
                     }
-                    if (paint_material_id >= 0) {
-                        apply_paint_with_material(sim, ix, iy, paint_brush_size, paint_material_id);
+                    if (ui.paint_material_id >= 0) {
+                        apply_paint_with_material(sim, ix, iy, ui.paint_brush_size, ui.paint_material_id);
                     } else {
                         apply_selected_paint(sim,
                                              ix,
                                              iy,
-                                             paint_brush_size,
-                                             paint_material_type,
-                                             paint_epsilon);
+                                             ui.paint_brush_size,
+                                             ui.paint_material_type,
+                                             ui.paint_epsilon);
                     }
                 }
             } else if (e.type == SDL_MOUSEBUTTONUP && e.button.button == SDL_BUTTON_MIDDLE) {
                 if (app.viewport_panning) {
                     app.viewport_panning = false;
-                    shift_right_panning = false;
-                    panning_viewport_idx = -1;
+                    ui.shift_right_panning = false;
+                    ui.panning_viewport_idx = -1;
                 }
             } else if (e.type == SDL_MOUSEBUTTONUP && e.button.button == SDL_BUTTON_RIGHT) {
-                if (shift_right_panning || app.viewport_panning) {
+                if (ui.shift_right_panning || app.viewport_panning) {
                     app.viewport_panning = false;
-                    shift_right_panning = false;
-                    panning_viewport_idx = -1;
+                    ui.shift_right_panning = false;
+                    ui.panning_viewport_idx = -1;
                 }
             } else if (e.type == SDL_MOUSEBUTTONUP && e.button.button == SDL_BUTTON_LEFT) {
                 if (app.viewport_panning) {
                     app.viewport_panning = false;
-                    shift_right_panning = false;
-                    panning_viewport_idx = -1;
+                    ui.shift_right_panning = false;
+                    ui.panning_viewport_idx = -1;
                 }
 
-                if (dragging_source) {
-                    if (dragged_source_idx >= 0 && dragged_source_idx < MAX_SRC) {
+                if (ui.dragging_source) {
+                    if (ui.dragged_source_idx >= 0 && ui.dragged_source_idx < MAX_SRC) {
                         ui_log_add(&app,
                                    "Source %d moved to (%d, %d)",
-                                   dragged_source_idx,
-                                   sim->sources[dragged_source_idx].ix,
-                                   sim->sources[dragged_source_idx].iy);
+                                   ui.dragged_source_idx,
+                                   sim->sources[ui.dragged_source_idx].ix,
+                                   sim->sources[ui.dragged_source_idx].iy);
                     }
-                    dragging_source = false;
-                    dragged_source_idx = -1;
+                    ui.dragging_source = false;
+                    ui.dragged_source_idx = -1;
                 }
 
                 // Finalize block placement on mouse up if we have a start cell
@@ -1757,7 +1370,7 @@ int main(int argc, char** argv) {
                     int my = e.button.y;
                     int hit = get_viewport_at_mouse(app, mx, my);
                     if (hit >= 0) app.active_viewport_idx = hit;
-                    ViewportInstance* vp = ensure_active_viewport();
+                    ViewportInstance* vp = ensure_active_viewport(&app);
                     if (vp) {
                         int scale_local = (int)std::lround(vp->zoom);
                         if (scale_local < 1) scale_local = 1;
@@ -1794,16 +1407,11 @@ int main(int argc, char** argv) {
             }
         }
 
-        // Tie wizard advanced flag to app-level basic/advanced mode
-        wizard.advanced = !app.basic_mode;
 
+        wizard.advanced = !app.basic_mode;
         ImGui_ImplSDL2_NewFrame();
         ImGui_ImplSDLRenderer2_NewFrame();
         ImGui::NewFrame();
-        if (frame_counter <= 120) {
-            debug_logf("frame %d: after ImGui NewFrame", frame_counter);
-        }
-
         ImGuiViewport* main_viewport = ImGui::GetMainViewport();
         const float status_bar_h = 26.0f;
         ImVec2 host_pos = main_viewport->Pos;
@@ -1826,20 +1434,20 @@ int main(int argc, char** argv) {
                                       ImGuiWindowFlags_MenuBar;
         ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0.0f);
         ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
         ImGui::Begin("DockSpaceHost", nullptr, host_flags);
         ImGui::PopStyleVar(3);
 
         ImGuiID dockspace_id = ImGui::GetID("MainDockSpace");
-        last_dockspace_id = dockspace_id;
 
-        if (!layout_initialized && !has_saved_layout) {
-            layout_dirty = true;
+
+        if (!ui.layout_initialized && !ui.has_saved_layout) {
+            ui.layout_dirty = true;
         }
-        if (layout_dirty) {
-            apply_layout_preset(dockspace_id, current_layout);
-            layout_dirty = false;
-            layout_initialized = true;
+        if (ui.layout_dirty) {
+            apply_layout_preset(dockspace_id, ui.current_layout);
+            ui.layout_dirty = false;
+            ui.layout_initialized = true;
         }
 
         ImGui::DockSpace(dockspace_id, ImVec2(0.0f, 0.0f), ImGuiDockNodeFlags_None);
@@ -1863,7 +1471,7 @@ int main(int argc, char** argv) {
                     char errbuf[256];
                     if (config_loader_parse_file("configs/waveguide.json", &cfg, errbuf,
                                                  sizeof(errbuf))) {
-                        if (rebootstrap_simulation(&cfg, &bootstrap, &sim, &scope, scale)) {
+                        if (rebootstrap_simulation(&cfg, &ui.bootstrap, &sim, &ui.scope, ui.scale)) {
                             wizard_init_from_config(wizard, &cfg);
                             for (int i = 0; i < 4; ++i) {
                                 int tmp_scale = (int)std::lround(kDefaultViewportZoom);
@@ -1874,23 +1482,23 @@ int main(int argc, char** argv) {
                                                      &tmp_scale,
                                                      kDefaultViewportZoom);
                             }
-                            scale = (int)std::lround(kDefaultViewportZoom);
-                            if (scale < 1) scale = 1;
+                            ui.scale = (int)std::lround(kDefaultViewportZoom);
+                            if (ui.scale < 1) ui.scale = 1;
 
-                            width = sim->nx * scale;
-                            height = sim->ny * scale;
-                            if (width < min_window_width) width = min_window_width;
-                            if (height < min_window_height) height = min_window_height;
-                            SDL_SetWindowSize(render->window, width, height);
-                            app.window_width = width;
-                            app.window_height = height;
+                            ui.width = sim->nx * ui.scale;
+                            ui.height = sim->ny * ui.scale;
+                            if (ui.width < kMinWindowWidth) ui.width = kMinWindowWidth;
+                            if (ui.height < kMinWindowHeight) ui.height = kMinWindowHeight;
+                            SDL_SetWindowSize(render->window, ui.width, ui.height);
+                            app.window_width = ui.width;
+                            app.window_height = ui.height;
 
-                            vmax_smooth = sim->step_Ez_absmax;
-                            if (vmax_smooth <= 0.0) vmax_smooth = 1.0;
-                            scope_vmax = 1.0;
-                            auto_rescale = true;
-                            hold_color = false;
-                            hold_scope = false;
+                            ui.vmax_smooth = sim->step_Ez_absmax;
+                            if (ui.vmax_smooth <= 0.0) ui.vmax_smooth = 1.0;
+                            ui.scope_vmax = 1.0;
+                            ui.auto_rescale = true;
+                            ui.hold_color = false;
+                            ui.hold_scope = false;
 
                             ui_log_add(&app, "Loaded: waveguide.json");
                         } else {
@@ -1906,7 +1514,7 @@ int main(int argc, char** argv) {
                     char errbuf[256];
                     if (config_loader_parse_file("configs/cpw_filter.json", &cfg, errbuf,
                                                  sizeof(errbuf))) {
-                        if (rebootstrap_simulation(&cfg, &bootstrap, &sim, &scope, scale)) {
+                        if (rebootstrap_simulation(&cfg, &ui.bootstrap, &sim, &ui.scope, ui.scale)) {
                             wizard_init_from_config(wizard, &cfg);
                             for (int i = 0; i < 4; ++i) {
                                 int tmp_scale = (int)std::lround(kDefaultViewportZoom);
@@ -1917,23 +1525,23 @@ int main(int argc, char** argv) {
                                                      &tmp_scale,
                                                      kDefaultViewportZoom);
                             }
-                            scale = (int)std::lround(kDefaultViewportZoom);
-                            if (scale < 1) scale = 1;
+                            ui.scale = (int)std::lround(kDefaultViewportZoom);
+                            if (ui.scale < 1) ui.scale = 1;
 
-                            width = sim->nx * scale;
-                            height = sim->ny * scale;
-                            if (width < min_window_width) width = min_window_width;
-                            if (height < min_window_height) height = min_window_height;
-                            SDL_SetWindowSize(render->window, width, height);
-                            app.window_width = width;
-                            app.window_height = height;
+                            ui.width = sim->nx * ui.scale;
+                            ui.height = sim->ny * ui.scale;
+                            if (ui.width < kMinWindowWidth) ui.width = kMinWindowWidth;
+                            if (ui.height < kMinWindowHeight) ui.height = kMinWindowHeight;
+                            SDL_SetWindowSize(render->window, ui.width, ui.height);
+                            app.window_width = ui.width;
+                            app.window_height = ui.height;
 
-                            vmax_smooth = sim->step_Ez_absmax;
-                            if (vmax_smooth <= 0.0) vmax_smooth = 1.0;
-                            scope_vmax = 1.0;
-                            auto_rescale = true;
-                            hold_color = false;
-                            hold_scope = false;
+                            ui.vmax_smooth = sim->step_Ez_absmax;
+                            if (ui.vmax_smooth <= 0.0) ui.vmax_smooth = 1.0;
+                            ui.scope_vmax = 1.0;
+                            ui.auto_rescale = true;
+                            ui.hold_color = false;
+                            ui.hold_scope = false;
 
                             ui_log_add(&app, "Loaded: cpw_filter.json");
                         } else {
@@ -1947,7 +1555,7 @@ int main(int argc, char** argv) {
                 ImGui::Separator();
 
                 if (ImGui::MenuItem("Quit", "ESC")) {
-                    running = false;
+                    ui.running = false;
                 }
 
                 ImGui::EndMenu();
@@ -1969,35 +1577,29 @@ int main(int argc, char** argv) {
                 ImGui::MenuItem("Axis Overlay", nullptr, &app.show_axis_overlay);
                 if (ImGui::BeginMenu("Theme")) {
                     auto set_theme = [&](ThemePreset preset) {
-                        current_theme = preset;
+                        ui.current_theme = preset;
                         app.theme_preset = (int)preset;
-                        apply_theme(current_theme, app.accent_color);
-                        viewport_clear_color = theme_viewport_clear_color(current_theme);
-                        render_theme = (current_theme == THEME_PRESET_LIGHT) ? THEME_LIGHT : THEME_DARK;
-                        ui_render_set_theme(render_theme, current_accent);
+                        refresh_theme(ui);
                     };
-                    if (ImGui::MenuItem("Dark Professional", nullptr, current_theme == THEME_PRESET_DARK_PRO)) {
+                    if (ImGui::MenuItem("Dark Professional", nullptr, ui.current_theme == THEME_PRESET_DARK_PRO)) {
                         set_theme(THEME_PRESET_DARK_PRO);
                     }
-                    if (ImGui::MenuItem("Blender Inspired", nullptr, current_theme == THEME_PRESET_BLENDER)) {
+                    if (ImGui::MenuItem("Blender Inspired", nullptr, ui.current_theme == THEME_PRESET_BLENDER)) {
                         set_theme(THEME_PRESET_BLENDER);
                     }
-                    if (ImGui::MenuItem("Light Mode", nullptr, current_theme == THEME_PRESET_LIGHT)) {
+                    if (ImGui::MenuItem("Light Mode", nullptr, ui.current_theme == THEME_PRESET_LIGHT)) {
                         set_theme(THEME_PRESET_LIGHT);
                     }
-                    if (ImGui::MenuItem("High Contrast", nullptr, current_theme == THEME_PRESET_HIGH_CONTRAST)) {
+                    if (ImGui::MenuItem("High Contrast", nullptr, ui.current_theme == THEME_PRESET_HIGH_CONTRAST)) {
                         set_theme(THEME_PRESET_HIGH_CONTRAST);
                     }
                     ImGui::Separator();
                     if (ImGui::BeginMenu("Accent Palette")) {
                         for (int i = 0; i < 6; ++i) {
-                            if (ImGui::MenuItem(ACCENT_NAMES[i], nullptr, current_accent == i)) {
-                                current_accent = i;
-                                app.accent_color = accent_from_palette(current_accent);
-                                apply_theme(current_theme, app.accent_color);
-                                render_theme =
-                                    (current_theme == THEME_PRESET_LIGHT) ? THEME_LIGHT : THEME_DARK;
-                                ui_render_set_theme(render_theme, current_accent);
+                            if (ImGui::MenuItem(ACCENT_NAMES[i], nullptr, ui.current_accent == i)) {
+                                ui.current_accent = i;
+                                app.accent_color = accent_from_palette(ui.current_accent);
+                                refresh_theme(ui);
                             }
                         }
                         ImGui::EndMenu();
@@ -2005,9 +1607,7 @@ int main(int argc, char** argv) {
                     if (ImGui::ColorEdit3("Accent Color",
                                           (float*)&app.accent_color,
                                           ImGuiColorEditFlags_NoInputs | ImGuiColorEditFlags_DisplayRGB)) {
-                        apply_theme(current_theme, app.accent_color);
-                        render_theme = (current_theme == THEME_PRESET_LIGHT) ? THEME_LIGHT : THEME_DARK;
-                        ui_render_set_theme(render_theme, current_accent);
+                        refresh_theme(ui);
                     }
                     ImGui::EndMenu();
                 }
@@ -2016,24 +1616,24 @@ int main(int argc, char** argv) {
 
             if (ImGui::BeginMenu("Layout")) {
                 if (ImGui::MenuItem("Beginner", "F2")) {
-                    current_layout = LAYOUT_BEGINNER;
-                    layout_dirty = true;
+                    ui.current_layout = LAYOUT_BEGINNER;
+                    ui.layout_dirty = true;
                 }
                 if (ImGui::MenuItem("Power User", "F3")) {
-                    current_layout = LAYOUT_POWER_USER;
-                    layout_dirty = true;
+                    ui.current_layout = LAYOUT_POWER_USER;
+                    ui.layout_dirty = true;
                 }
                 if (ImGui::MenuItem("Analysis", "F4")) {
-                    current_layout = LAYOUT_ANALYSIS;
-                    layout_dirty = true;
+                    ui.current_layout = LAYOUT_ANALYSIS;
+                    ui.layout_dirty = true;
                 }
                 if (ImGui::MenuItem("Canvas First", "F7")) {
-                    current_layout = LAYOUT_CANVAS_FIRST;
-                    layout_dirty = true;
+                    ui.current_layout = LAYOUT_CANVAS_FIRST;
+                    ui.layout_dirty = true;
                 }
                 ImGui::Separator();
                 if (ImGui::MenuItem("Reset Layout")) {
-                    layout_dirty = true;
+                    ui.layout_dirty = true;
                 }
                 if (ImGui::MenuItem("Save Layout...")) {
                     ImGui::SaveIniSettingsToDisk("custom_layout.ini");
@@ -2042,7 +1642,7 @@ int main(int argc, char** argv) {
                 if (ImGui::MenuItem("Load Layout...")) {
                     ImGui::LoadIniSettingsFromDisk("custom_layout.ini");
                     ui_log_add(&app, "Layout loaded: custom_layout.ini");
-                    layout_dirty = true;
+                    ui.layout_dirty = true;
                 }
                 ImGui::EndMenu();
             }
@@ -2063,11 +1663,11 @@ int main(int argc, char** argv) {
                 }
                 if (ImGui::MenuItem("Measurement History...", nullptr, &app.show_measurement_history)) {
                 }
-                if (paused) {
+                if (ui.paused) {
                     ImGui::Separator();
                     if (ImGui::MenuItem("Save Scope Snapshot (PNG)")) {
                         std::filesystem::create_directories("recordings");
-                        SDL_Surface* surf = composer_render_scope_surface(&app, render, &scope, 800, 480);
+                        SDL_Surface* surf = composer_render_scope_surface(&app, render, &ui.scope, 800, 480);
                         if (surf) {
                             time_t now = time(nullptr);
                             struct tm* tm_info = localtime(&now);
@@ -2092,7 +1692,7 @@ int main(int argc, char** argv) {
                     }
                     if (ImGui::MenuItem("Save FFT Snapshot (PNG)")) {
                         std::filesystem::create_directories("recordings");
-                        SDL_Surface* surf = composer_render_fft_surface(&app, render, sim, &scope, 800, 480);
+                        SDL_Surface* surf = composer_render_fft_surface(&app, render, sim, &ui.scope, 800, 480);
                         if (surf) {
                             time_t now = time(nullptr);
                             struct tm* tm_info = localtime(&now);
@@ -2155,11 +1755,11 @@ int main(int argc, char** argv) {
         ImGui::End();
 
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
-    ImGuiWindowFlags viewport_flags = ImGuiWindowFlags_NoScrollbar |
-                                          ImGuiWindowFlags_NoScrollWithMouse |
-                                          ImGuiWindowFlags_NoCollapse |
-                                          ImGuiWindowFlags_NoSavedSettings |
-                                          ImGuiWindowFlags_NoBackground;
+        ImGuiWindowFlags viewport_flags = ImGuiWindowFlags_NoScrollbar |
+                                              ImGuiWindowFlags_NoScrollWithMouse |
+                                              ImGuiWindowFlags_NoCollapse |
+                                              ImGuiWindowFlags_NoSavedSettings |
+                                              ImGuiWindowFlags_NoBackground;
         ImGui::SetNextWindowDockID(dockspace_id, ImGuiCond_FirstUseEver);
         if (ImGui::Begin("Viewport", nullptr, viewport_flags)) {
             ImVec2 win_pos = ImGui::GetWindowPos();
@@ -2203,7 +1803,7 @@ int main(int argc, char** argv) {
                 if (IconButton(ICON_SRC_ADD, "Add Source", app.placing_source)) {
                     app.placing_source = !app.placing_source;
                     if (app.placing_source) {
-                        paint_mode = false;
+                        ui.paint_mode = false;
                         app.placing_block = false;
                         app.area_mode = false;
                         app.ruler_mode = false;
@@ -2217,7 +1817,7 @@ int main(int argc, char** argv) {
                     app.placing_block = !app.placing_block;
                     if (app.placing_block) {
                         app.placing_source = false;
-                        paint_mode = false;
+                        ui.paint_mode = false;
                         app.block_first_set = false;
                         app.block_first_i = app.block_first_j = -1;
                         ui_log_add(&app, "Block tool: click in viewport to place a 1-cell block (Esc to cancel).");
@@ -2251,7 +1851,7 @@ int main(int argc, char** argv) {
                 if (IconButton(ICON_SNAP, "Snap / Probes")) {
                     app.show_probes_panel = true;
                 }
-                if (IconButton(ICON_PAINT, "Paint mode / Materials", paint_mode)) app.show_blocks_panel = true;
+                if (IconButton(ICON_PAINT, "Paint mode / Materials", ui.paint_mode)) app.show_blocks_panel = true;
                 if (IconButton(ICON_RESET_VIEW, "Reset View")) {
                     app.viewport_pan_x = app.viewport_pan_y = 0.0f;
                     app.viewport_zoom = kDefaultViewportZoom;
@@ -2278,15 +1878,6 @@ int main(int argc, char** argv) {
             app.viewport_valid = (app.viewport_size.x > 4.0f && app.viewport_size.y > 4.0f);
         }
         compute_viewport_layout(&app, app.viewport_size);
-        if (frame_counter <= 120) {
-            debug_logf("frame %d: viewport window pos %.1f,%.1f size %.1f,%.1f valid=%d",
-                       frame_counter,
-                       app.viewport_pos.x,
-                       app.viewport_pos.y,
-                       app.viewport_size.x,
-                       app.viewport_size.y,
-                       app.viewport_valid ? 1 : 0);
-        }
 
         if (app.show_grid_panel) {
             if (ImGui::Begin("Grid & Domain", &app.show_grid_panel)) {
@@ -2308,13 +1899,13 @@ int main(int argc, char** argv) {
         }
         if (app.show_blocks_panel) {
             if (ImGui::Begin("Materials / Blocks", &app.show_blocks_panel)) {
-                draw_blocks_panel(wizard, &bootstrap, sim, &app);
+                draw_blocks_panel(wizard, &ui.bootstrap, sim, &app);
             }
             ImGui::End();
         }
         if (app.show_material_legend) {
             if (ImGui::Begin("Material Legend", &app.show_material_legend)) {
-                draw_material_legend(&app, sim, &wizard, &bootstrap);
+                draw_material_legend(&app, sim, &wizard, &ui.bootstrap);
             }
             ImGui::End();
         }
@@ -2330,8 +1921,8 @@ int main(int argc, char** argv) {
                 if (ImGui::CollapsingHeader("Simulation Controls")) {
                     float right_w = ImGui::GetContentRegionAvail().x;
                     ImVec2 button_size(ImMax(0.0f, right_w * 0.45f), 0.0f);
-                    if (ImGui::Button(paused ? "Resume" : "Pause", button_size)) {
-                        paused = !paused;
+                    if (ImGui::Button(ui.paused ? "Resume" : "Pause", button_size)) {
+                        ui.paused = !ui.paused;
                     }
                     ImGui::SameLine();
                     ImGui::Text("Space");
@@ -2358,7 +1949,7 @@ int main(int argc, char** argv) {
 
                     ImGui::TextUnformatted("Speed");
                     ImGui::Indent();
-                    if (ImGui::SliderInt("steps/frame", &steps_per_frame, 1, 50)) {
+                    if (ImGui::SliderInt("steps/frame", &ui.steps_per_frame, 1, 50)) {
                     }
                     if (ImGui::IsItemHovered()) {
                         ImGui::SetTooltip("Number of simulation steps per rendered frame");
@@ -2368,10 +1959,10 @@ int main(int argc, char** argv) {
                     ImGui::Separator();
                     ImGui::TextUnformatted("Paint Mode");
                     ImGui::Indent();
-                    ImGui::Text("Active: %s (M/U)", paint_mode ? "YES" : "NO");
-                    if (paint_mode) {
-                        if (paint_material_id >= 0) {
-                            const Material* mat = material_library_get_by_id(paint_material_id);
+                    ImGui::Text("Active: %s (M/U)", ui.paint_mode ? "YES" : "NO");
+                    if (ui.paint_mode) {
+                        if (ui.paint_material_id >= 0) {
+                            const Material* mat = material_library_get_by_id(ui.paint_material_id);
                             if (mat) {
                                 ImVec4 color = ImVec4(mat->color_r / 255.0f,
                                                       mat->color_g / 255.0f,
@@ -2392,16 +1983,16 @@ int main(int argc, char** argv) {
                                 }
                             }
                         } else {
-                            const char* type_label = (paint_material_type == 0)
+                            const char* type_label = (ui.paint_material_type == 0)
                                                          ? "PEC"
-                                                         : (paint_material_type == 1) ? "PMC"
+                                                         : (ui.paint_material_type == 1) ? "PMC"
                                                                                        : "Dielectric";
                             ImGui::Text("Type: %s", type_label);
-                            if (paint_material_type == 2) {
-                                ImGui::Text("eps_r = %.2f", paint_epsilon);
+                            if (ui.paint_material_type == 2) {
+                                ImGui::Text("eps_r = %.2f", ui.paint_epsilon);
                             }
                         }
-                        ImGui::Text("Brush radius: %d", paint_brush_size);
+                        ImGui::Text("Brush radius: %d", ui.paint_brush_size);
                     }
                     ImGui::Unindent();
 
@@ -2410,7 +2001,7 @@ int main(int argc, char** argv) {
                     ImGui::TextUnformatted("Status");
                     ImGui::Indent();
                     ImGui::Text("Step: %d", sim->timestep);
-                    ImGui::Text("FPS: %.1f", fps_avg);
+                    ImGui::Text("FPS: %.1f", ui.fps_avg);
                     ImGui::Unindent();
 
                     if (ImGui::TreeNode("Grid Info")) {
@@ -2425,16 +2016,16 @@ int main(int argc, char** argv) {
                     ImGui::TextUnformatted("Visualization Scale");
                     ImGui::Indent();
                     const char* mode_str = "Manual (L)";
-                    if (auto_rescale && !hold_color && !hold_scope) {
+                    if (ui.auto_rescale && !ui.hold_color && !ui.hold_scope) {
                         mode_str = "Auto (A)";
-                    } else if (hold_color) {
+                    } else if (ui.hold_color) {
                         mode_str = "Hold Color (H)";
-                    } else if (hold_scope) {
+                    } else if (ui.hold_scope) {
                         mode_str = "Hold Scope (J)";
                     }
                     ImGui::Text("Mode: %s", mode_str);
-                    ImGui::Text("Field vmax: %.3e", vmax_smooth);
-                    ImGui::Text("Scope vmax: %.3e", scope_vmax);
+                    ImGui::Text("Field vmax: %.3e", ui.vmax_smooth);
+                    ImGui::Text("Scope vmax: %.3e", ui.scope_vmax);
                     ImGui::Unindent();
 
                     ImGui::Separator();
@@ -2459,15 +2050,15 @@ int main(int argc, char** argv) {
             if (ImGui::Begin("Scope", &app.show_scope_window)) {
                 if (ImGui::BeginTabBar("ScopeTabs", ImGuiTabBarFlags_None)) {
                     if (ImGui::BeginTabItem("Scope")) {
-                        if (scope.y && scope.n > 0) {
-                            const int N = scope.n;
+                        if (ui.scope.y && ui.scope.n > 0) {
+                            const int N = ui.scope.n;
                             static float values[1024];
                             int max_samples = (N <= (int)(sizeof(values) / sizeof(values[0]))) ? N : (int)(sizeof(values) / sizeof(values[0]));
                             double vmin = 0.0, vmax_scope = 0.0;
                             bool first = true;
                             for (int i = 0; i < max_samples; ++i) {
-                                int idx = (scope.head + i) % N;
-                                double v = scope.y[idx];
+                                int idx = (ui.scope.head + i) % N;
+                                double v = ui.scope.y[idx];
                                 values[i] = (float)v;
                                 if (first) {
                                     vmin = vmax_scope = v;
@@ -2480,8 +2071,8 @@ int main(int argc, char** argv) {
 
                             float ymin = 0.0f;
                             float ymax = 0.0f;
-                            if (scope_vmax > 0.0) {
-                                ymax = (float)scope_vmax;
+                            if (ui.scope_vmax > 0.0) {
+                                ymax = (float)ui.scope_vmax;
                                 ymin = -ymax;
                             } else {
                                 ymin = (float)vmin;
@@ -2501,7 +2092,7 @@ int main(int argc, char** argv) {
                         ImGui::EndTabItem();
                     }
                     if (ImGui::BeginTabItem("FFT")) {
-                        if (scope.n > 0 && sim) {
+                        if (ui.scope.n > 0 && sim) {
                             static bool use_db_scale = true;
                             ImGui::Checkbox("dB Scale", &use_db_scale);
                             static double fft_freq[1024];
@@ -2509,7 +2100,7 @@ int main(int argc, char** argv) {
                             static double fft_mag_db[1024];
                             static double fft_phase[1024];
                             int fft_points =
-                                compute_scope_fft(&scope, sim->dt, fft_freq, fft_mag, fft_phase,
+                                compute_scope_fft(&ui.scope, sim->dt, fft_freq, fft_mag, fft_phase,
                                                   IM_ARRAYSIZE(fft_freq));
                             if (fft_points > 1) {
                                 int plot_count = fft_points - 1;
@@ -2619,7 +2210,7 @@ int main(int argc, char** argv) {
                                     ImVec2(0.5f, 0.5f));
             ImGuiWindowFlags composer_flags = ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoCollapse;
             if (ImGui::Begin("Print Composer", &app.show_print_composer, composer_flags)) {
-                draw_print_composer_contents(&app, render->renderer, sim, &scope, render);
+                draw_print_composer_contents(&app, render->renderer, sim, &ui.scope, render);
             }
             ImGui::End();
         }
@@ -2653,21 +2244,21 @@ int main(int argc, char** argv) {
             const char* restart_msg =
                 (app.rebootstrap_message[0] != '\0') ? app.rebootstrap_message
                                                      : "Rebooted simulation";
-            if (rebootstrap_simulation(&wizard.cfg, &bootstrap, &sim, &scope, scale)) {
+            if (rebootstrap_simulation(&wizard.cfg, &ui.bootstrap, &sim, &ui.scope, ui.scale)) {
                 for (int i = 0; i < 4; ++i) {
                     int tmp_scale = (int)std::lround(kDefaultViewportZoom);
                     if (tmp_scale < 1) tmp_scale = 1;
                     reset_view_transform(&app.viewports[i], render, sim, &tmp_scale, kDefaultViewportZoom);
                 }
-                scale = (int)std::lround(kDefaultViewportZoom);
-                if (scale < 1) scale = 1;
-                width = sim->nx * scale;
-                height = sim->ny * scale;
-                if (width < min_window_width) width = min_window_width;
-                if (height < min_window_height) height = min_window_height;
-                SDL_SetWindowSize(render->window, width, height);
-                app.window_width = width;
-                app.window_height = height;
+                ui.scale = (int)std::lround(kDefaultViewportZoom);
+                if (ui.scale < 1) ui.scale = 1;
+                ui.width = sim->nx * ui.scale;
+                ui.height = sim->ny * ui.scale;
+                if (ui.width < kMinWindowWidth) ui.width = kMinWindowWidth;
+                if (ui.height < kMinWindowHeight) ui.height = kMinWindowHeight;
+                SDL_SetWindowSize(render->window, ui.width, ui.height);
+                app.window_width = ui.width;
+                app.window_height = ui.height;
                 reapply_all_sources(sim, &wizard);
                 ui_log_add(&app, "%s", restart_msg);
             } else {
@@ -2694,10 +2285,10 @@ int main(int argc, char** argv) {
             ImGui::Text("Step: %d | Time: %.2f ns | FPS: %.0f",
                         sim ? sim->timestep : 0,
                         sim_time_ns,
-                        fps_avg);
+                        ui.fps_avg);
             ImGui::SameLine();
             ImGui::SetCursorPosX(ImGui::GetContentRegionAvail().x + ImGui::GetStyle().WindowPadding.x - 260.0f);
-            ViewportInstance* active_vp = ensure_active_viewport();
+            ViewportInstance* active_vp = ensure_active_viewport(&app);
             float status_zoom = active_vp ? active_vp->zoom : app.viewport_zoom;
             float status_pan_x = active_vp ? active_vp->pan_x : app.viewport_pan_x;
             float status_pan_y = active_vp ? active_vp->pan_y : app.viewport_pan_y;
@@ -2711,22 +2302,22 @@ int main(int argc, char** argv) {
         ImGui::PopStyleVar();
 
         // Help overlay (F1)
-    if (show_help_overlay) {
-        ImGui::SetNextWindowSize(ImVec2(600.0f, 400.0f), ImGuiCond_FirstUseEver);
-        ImGui::SetNextWindowPos(ImVec2(io.DisplaySize.x * 0.5f, io.DisplaySize.y * 0.5f),
-                                ImGuiCond_Appearing,
-                                ImVec2(0.5f, 0.5f));
-        ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(0.08f, 0.08f, 0.10f, 1.0f));
-        ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0.08f, 0.08f, 0.10f, 1.0f));
-        ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 6.0f);
-        ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 1.0f);
-        bool help_open = ImGui::Begin("Keyboard Shortcuts & Help",
-                                      &show_help_overlay,
-                                      ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoDocking);
-        if (help_open) {
-            if (ImGui::BeginTabBar("HelpTabs")) {
-                if (ImGui::BeginTabItem("Shortcuts")) {
-                    ImGui::TextUnformatted("File Operations");
+        if (ui.show_help_overlay) {
+            ImGui::SetNextWindowSize(ImVec2(600.0f, 400.0f), ImGuiCond_FirstUseEver);
+            ImGui::SetNextWindowPos(ImVec2(io.DisplaySize.x * 0.5f, io.DisplaySize.y * 0.5f),
+                                    ImGuiCond_Appearing,
+                                    ImVec2(0.5f, 0.5f));
+            ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(0.08f, 0.08f, 0.10f, 1.0f));
+            ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0.08f, 0.08f, 0.10f, 1.0f));
+            ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 6.0f);
+            ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 1.0f);
+            bool help_open = ImGui::Begin("Keyboard Shortcuts & Help",
+                                          &ui.show_help_overlay,
+                                          ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoDocking);
+            if (help_open) {
+                if (ImGui::BeginTabBar("HelpTabs")) {
+                    if (ImGui::BeginTabItem("Shortcuts")) {
+                        ImGui::TextUnformatted("File Operations");
                         ImGui::Separator();
                         ImGui::Columns(2, "file_ops_cols", false);
                         ImGui::SetColumnWidth(0, 140.0f);
@@ -2753,22 +2344,22 @@ int main(int argc, char** argv) {
 
                         ImGui::Separator();
                         ImGui::TextWrapped("Workflow:");
-                ImGui::BulletText(
-                    "Direct manipulation: Paint materials (M/U/I/O/P), drag sources with mouse");
-                ImGui::BulletText(
-                    "Presets: F5 (waveguide), F6 (CPW filter)");
-                ImGui::BulletText(
-                    "Save/Load: Ctrl+S saves to configs/saved_config.json");
-                ImGui::BulletText(
-                    "Materials menu \xE2\x86\x92 Material Browser to select materials");
-                ImGui::BulletText(
-                    "Numpad 1-8: Quick-select materials");
-                ImGui::BulletText(
-                    "I/O/P keys only in legacy mode (no material selected)");
-                ImGui::BulletText("Viewports: Alt+1/2/3/4 for Single/H/V/Quad; hover sets active");
-                ImGui::BulletText("Viz mode per viewport via toolbar; sync zoom/pan toggles available");
-                ImGui::BulletText("Zoom: Mouse wheel, Ctrl+= / Ctrl+-, Reset: Ctrl+0 or Home");
-                ImGui::BulletText("Pan: Middle drag or Shift+Right drag, Arrow keys (Shift = fast)");
+                        ImGui::BulletText(
+                            "Direct manipulation: Paint materials (M/U/I/O/P), drag sources with mouse");
+                        ImGui::BulletText(
+                            "Presets: F5 (waveguide), F6 (CPW filter)");
+                        ImGui::BulletText(
+                            "Save/Load: Ctrl+S saves to configs/saved_config.json");
+                        ImGui::BulletText(
+                            "Materials menu \xE2\x86\x92 Material Browser to select materials");
+                        ImGui::BulletText(
+                            "Numpad 1-8: Quick-select materials");
+                        ImGui::BulletText(
+                            "I/O/P keys only in legacy mode (no material selected)");
+                        ImGui::BulletText("Viewports: Alt+1/2/3/4 for Single/H/V/Quad; hover sets active");
+                        ImGui::BulletText("Viz mode per viewport via toolbar; sync zoom/pan toggles available");
+                        ImGui::BulletText("Zoom: Mouse wheel, Ctrl+= / Ctrl+-, Reset: Ctrl+0 or Home");
+                        ImGui::BulletText("Pan: Middle drag or Shift+Right drag, Arrow keys (Shift = fast)");
 
                         ImGui::Separator();
                         ImGui::TextUnformatted("Press F1 again to close this window.");
@@ -2803,283 +2394,31 @@ int main(int argc, char** argv) {
                         ImGui::BulletText("-3 dB bandwidth markers derived from peak S21");
                         ImGui::BulletText("Export enhanced CSV with VSWR and annotations");
                         ImGui::BulletText("Smith Chart window visualizes reflection coefficients");
-                    ImGui::EndTabItem();
-                }
-                ImGui::EndTabBar();
-            }
-        }
-        ImGui::End();
-        ImGui::PopStyleVar(2);
-        ImGui::PopStyleColor(2);
-    }
-        SDL_Texture* viewport_texture = NULL;
-        static SDL_Texture* field_texture = NULL;
-        static int field_tex_w = 0;
-        static int field_tex_h = 0;
-
-        if (frame_counter <= 120) {
-            debug_logf("frame %d: before step paused=%d", frame_counter, paused ? 1 : 0);
-        }
-
-        if (!paused) {
-            for (int s = 0; s < steps_per_frame; ++s) {
-                fdtd_step(sim);
-                int px = sim->nx / 2;
-                int py = sim->ny / 2;
-                double probe_val = fdtd_get_Ez(sim, px, py);
-                scope_push(&scope, probe_val);
-            }
-        }
-
-        if (frame_counter <= 120) {
-            debug_logf("frame %d: after step scope_head=%d", frame_counter, scope.head);
-        }
-
-        Uint64 now = SDL_GetPerformanceCounter();
-        double dt = (double)(now - prev) / (double)perf_freq;
-        prev = now;
-        double fps_inst = (dt > 0.0) ? (1.0 / dt) : 0.0;
-        if (fps_avg == 0.0) fps_avg = fps_inst;
-        else fps_avg = 0.9 * fps_avg + 0.1 * fps_inst;
-        if (app.hud_zoom_timer > 0.0f) {
-            app.hud_zoom_timer = std::max(0.0f, app.hud_zoom_timer - (float)dt);
-        }
-        if (app.hud_pan_timer > 0.0f) {
-            app.hud_pan_timer = std::max(0.0f, app.hud_pan_timer - (float)dt);
-        }
-
-        // Update visualization metrics (field and scope scaling)
-        {
-            // Field amplitude (from last simulation step)
-            double field_absmax = sim->step_Ez_absmax;
-            if (field_absmax < 1e-12) field_absmax = 1e-12;
-
-            bool field_autop = auto_rescale || hold_scope;
-            if (!hold_color && field_autop) {
-                // Smooth towards recent maximum
-                const double alpha = 0.1;
-                if (vmax_smooth <= 0.0) {
-                    vmax_smooth = field_absmax;
-                } else {
-                    vmax_smooth = (1.0 - alpha) * vmax_smooth + alpha * field_absmax;
-                }
-            } else if (hold_color) {
-                // Only allow increases when holding color scale
-                if (field_absmax > vmax_smooth) {
-                    vmax_smooth = field_absmax;
-                }
-            }
-
-            // Scope amplitude (use absolute max over buffer)
-            double scope_absmax = 0.0;
-            if (scope.y && scope.n > 0) {
-                bool first = true;
-                for (int i = 0; i < scope.n; ++i) {
-                    double v = std::fabs(scope.y[i]);
-                    if (first || v > scope_absmax) {
-                        scope_absmax = v;
-                        first = false;
+                        ImGui::EndTabItem();
                     }
+                    ImGui::EndTabBar();
                 }
             }
-
-            bool scope_autop = auto_rescale || hold_color;
-            if (!hold_scope && scope_autop && scope_absmax > 0.0) {
-                const double alpha_scope = 0.1;
-                if (scope_vmax <= 0.0) {
-                    scope_vmax = scope_absmax;
-                } else {
-                    scope_vmax =
-                        (1.0 - alpha_scope) * scope_vmax + alpha_scope * scope_absmax;
-                }
-            } else if (hold_scope && scope_absmax > scope_vmax) {
-                scope_vmax = scope_absmax;
-            }
+            ImGui::End();
+            ImGui::PopStyleVar(2);
+            ImGui::PopStyleColor(2);
         }
 
-        // Render field into a texture that we display in ImGui
-        if (app.viewport_valid) {
-            int tex_w = (int)app.viewport_size.x;
-            int tex_h = (int)app.viewport_size.y;
-            if (tex_w < 1) tex_w = 1;
-            if (tex_h < 1) tex_h = 1;
-            if (!field_texture || tex_w != field_tex_w || tex_h != field_tex_h) {
-                if (field_texture) {
-                    SDL_DestroyTexture(field_texture);
-                }
-                field_texture =
-                    SDL_CreateTexture(render->renderer,
-                                      SDL_PIXELFORMAT_RGBA8888,
-                                      SDL_TEXTUREACCESS_TARGET,
-                                      tex_w,
-                                      tex_h);
-                if (frame_counter <= 120) {
-                    debug_logf("frame %d: recreate field_texture %dx%d %s",
-                               frame_counter,
-                               tex_w,
-                               tex_h,
-                               field_texture ? "ok" : SDL_GetError());
-                }
-                field_tex_w = tex_w;
-                field_tex_h = tex_h;
-            }
-            viewport_texture = field_texture;
-            SDL_SetRenderTarget(render->renderer, viewport_texture);
-            SDL_SetRenderDrawColor(render->renderer,
-                                   viewport_clear_color.r,
-                                   viewport_clear_color.g,
-                                   viewport_clear_color.b,
-                                   viewport_clear_color.a);
-            SDL_RenderClear(render->renderer);
-
-            bool channel_na_flags[4] = {false, false, false, false};
-            for (int vp_idx = 0; vp_idx < 4; ++vp_idx) {
-                ViewportInstance& vp = app.viewports[vp_idx];
-                if (!vp.valid) continue;
-                SDL_Rect vp_rect = {(int)vp.pos.x, (int)vp.pos.y, (int)vp.size.x, (int)vp.size.y};
-                SDL_RenderSetViewport(render->renderer, &vp_rect);
-
-                int vp_scale = (int)std::lround(vp.zoom);
-                if (vp_scale < 1) vp_scale = 1;
-                render->scale = vp_scale;
-                ImVec2 vp_offset = compute_viewport_offset(vp, sim, vp_scale);
-                render->offset_x = vp_offset.x;
-                render->offset_y = vp_offset.y;
-
-                double vmax = vmax_smooth;
-                if (vmax <= 0.0) vmax = 1.0;
-
-                bool channel_na = false;
-                switch (vp.viz_mode) {
-                    case VIEWPORT_VIZ_EZ:
-                        render_field_channel_heatmap(render, sim, FIELD_CH_EZ, vmax, 1.0, &channel_na);
-                        break;
-                    case VIEWPORT_VIZ_EZ_ABS:
-                        render_field_channel_heatmap(render, sim, FIELD_CH_EZ_ABS, vmax, 1.0, &channel_na);
-                        break;
-                    case VIEWPORT_VIZ_HX:
-                        render_field_channel_heatmap(render, sim, FIELD_CH_HX, vmax, 1.0, &channel_na);
-                        break;
-                    case VIEWPORT_VIZ_HY:
-                        render_field_channel_heatmap(render, sim, FIELD_CH_HY, vmax, 1.0, &channel_na);
-                        break;
-                    case VIEWPORT_VIZ_HMAG:
-                        render_field_channel_heatmap(render, sim, FIELD_CH_H_MAG, vmax, 1.0, &channel_na);
-                        break;
-                    case VIEWPORT_VIZ_SX:
-                        render_field_channel_heatmap(render, sim, FIELD_CH_SX, vmax, 1.0, &channel_na);
-                        break;
-                    case VIEWPORT_VIZ_SY:
-                        render_field_channel_heatmap(render, sim, FIELD_CH_SY, vmax, 1.0, &channel_na);
-                        break;
-                    case VIEWPORT_VIZ_S_MAG:
-                        render_field_channel_heatmap(render, sim, FIELD_CH_S_MAG, vmax, 1.0, &channel_na);
-                        break;
-                    case VIEWPORT_VIZ_EX:
-                        render_field_channel_heatmap(render, sim, FIELD_CH_EX, vmax, 1.0, &channel_na);
-                        break;
-                    case VIEWPORT_VIZ_EY:
-                        render_field_channel_heatmap(render, sim, FIELD_CH_EY, vmax, 1.0, &channel_na);
-                        break;
-                    case VIEWPORT_VIZ_HZ:
-                        render_field_channel_heatmap(render, sim, FIELD_CH_HZ, vmax, 1.0, &channel_na);
-                        break;
-                    case VIEWPORT_VIZ_MATERIAL:
-                        render_material_distribution(render, sim, vp_scale);
-                        break;
-                    case VIEWPORT_VIZ_OVERLAY:
-                        render_field_channel_heatmap(render, sim, FIELD_CH_EZ, vmax, 1.0, &channel_na);
-                        SDL_SetRenderDrawBlendMode(render->renderer, SDL_BLENDMODE_BLEND);
-                        render_material_overlay(render,
-                                                sim,
-                                                vp_scale,
-                                                app.material_overlay_alpha);
-                        SDL_SetRenderDrawBlendMode(render->renderer, SDL_BLENDMODE_NONE);
-                        break;
-                    default:
-                        render_field_channel_heatmap(render, sim, FIELD_CH_EZ, vmax, 1.0, &channel_na);
-                        break;
-                }
-                channel_na_flags[vp_idx] = channel_na;
-
-                if (app.show_material_outlines) {
-                    SDL_SetRenderDrawBlendMode(render->renderer, SDL_BLENDMODE_BLEND);
-                    render_material_outlines(render, sim, vp_scale);
-                    SDL_SetRenderDrawBlendMode(render->renderer, SDL_BLENDMODE_NONE);
-                }
-
-                if (vp.show_grid) {
-                    SDL_Color grid_col = {40, 40, 50, 255};
-                    int grid_step = compute_grid_step_from_scale(vp_scale);
-                    render_grid_overlay(render, sim, grid_col, grid_step);
-                }
-                if (vp.show_sources) {
-                    render_sources(render, sim->sources);
-                }
-                if (vp.show_vectors) {
-                    bool use_h = (vp.viz_mode == VIEWPORT_VIZ_HX ||
-                                  vp.viz_mode == VIEWPORT_VIZ_HY ||
-                                  vp.viz_mode == VIEWPORT_VIZ_HMAG);
-                    bool use_s = (vp.viz_mode == VIEWPORT_VIZ_SX ||
-                                  vp.viz_mode == VIEWPORT_VIZ_SY ||
-                                  vp.viz_mode == VIEWPORT_VIZ_S_MAG);
-                    if (use_h || use_s) {
-                        SDL_SetRenderDrawColor(render->renderer, 80, 220, 255, 180);
-                        int stride = (int)std::max(4.0f, 24.0f / (float)vp_scale);
-                        float arrow_scale = std::min(18.0f, (float)vp_scale * 3.0f);
-                        for (int i = 0; i < sim->nx; i += stride) {
-                            for (int j = 0; j < sim->ny; j += stride) {
-                                float vx = 0.0f, vy = 0.0f;
-                                if (use_h) {
-                                    vx = (float)sim->Hy[i][j];
-                                    vy = -(float)sim->Hx[i][j];
-                                } else if (use_s) {
-                                    vx = (float)(sim->Ez[i][j] * sim->Hy[i][j]);
-                                    vy = (float)(-sim->Ez[i][j] * sim->Hx[i][j]);
-                                }
-                                float mag = std::sqrt(vx * vx + vy * vy);
-                                if (mag < 1e-6f) continue;
-                                vx /= mag;
-                                vy /= mag;
-                                float len = arrow_scale;
-                                float cx = vp_offset.x + ((float)i + 0.5f) * (float)vp_scale;
-                                float cy = vp_offset.y + ((float)j + 0.5f) * (float)vp_scale;
-                                SDL_RenderDrawLine(render->renderer,
-                                                   (int)cx,
-                                                   (int)cy,
-                                                   (int)(cx + vx * len),
-                                                   (int)(cy + vy * len));
-                            }
-                        }
-                    }
-                }
-            }
-
-            render->offset_x = 0.0f;
-            render->offset_y = 0.0f;
-            SDL_RenderSetViewport(render->renderer, NULL);
-            SDL_SetRenderTarget(render->renderer, NULL);
-        }
-
-        // Clear backbuffer for ImGui
-        if (frame_counter <= 120) {
-            debug_logf("frame %d: after field render valid=%d", frame_counter, app.viewport_valid ? 1 : 0);
-        }
+        step_simulation(ui);
+        update_frame_timing(ui);
+        update_display_scales(ui);
+        render_viewport_texture(ui);
         SDL_SetRenderDrawColor(render->renderer,
-                               viewport_clear_color.r,
-                               viewport_clear_color.g,
-                               viewport_clear_color.b,
-                               viewport_clear_color.a);
+                               ui.viewport_clear_color.r,
+                               ui.viewport_clear_color.g,
+                               ui.viewport_clear_color.b,
+                               ui.viewport_clear_color.a);
         SDL_RenderClear(render->renderer);
-
         // Viewport content (image + overlay toolbar)
         bool channel_na_flags[4] = {false, false, false, false};
-    app.toolbar_valid = false;
-    const bool block_overlay_for_popup = ImGui::IsPopupOpen("New Source", ImGuiPopupFlags_AnyPopupId);
-    if (app.viewport_valid && viewport_texture && !block_overlay_for_popup) {
-            if (frame_counter <= 120) {
-                debug_logf("frame %d: entering viewport overlay window", frame_counter);
-            }
+        app.toolbar_valid = false;
+        const bool block_overlay_for_popup = ImGui::IsPopupOpen("New Source", ImGuiPopupFlags_AnyPopupId);
+        if (app.viewport_valid && ui.viewport_texture && !block_overlay_for_popup) {
             ImGui::SetNextWindowPos(app.viewport_pos);
             ImGui::SetNextWindowSize(app.viewport_size);
             ImGui::SetNextWindowViewport(ImGui::GetMainViewport()->ID);
@@ -3093,17 +2432,11 @@ int main(int argc, char** argv) {
                                              ImGuiWindowFlags_NoBackground;
             if (ImGui::Begin("ViewportOverlayWindow", nullptr, overlay_flags)) {
                 ImGui::SetCursorPos(ImVec2(0, 0));
-                ImGui::Image((ImTextureID)viewport_texture, app.viewport_size);
+                ImGui::Image((ImTextureID)ui.viewport_texture, app.viewport_size);
 
-                ViewportInstance* active_vp = ensure_active_viewport();
+                ViewportInstance* active_vp = ensure_active_viewport(&app);
                 int active_scale = active_vp ? (int)std::lround(active_vp->zoom) : 1;
                 if (active_scale < 1) active_scale = 1;
-                if (frame_counter <= 120) {
-                    debug_logf("frame %d: overlay start active_idx=%d active_scale=%d",
-                               frame_counter,
-                               app.active_viewport_idx,
-                               active_scale);
-                }
 
                 ImDrawList* overlay_dl = ImGui::GetWindowDrawList();
                 ImVec2 win_origin = ImGui::GetWindowPos();
@@ -3164,7 +2497,7 @@ int main(int argc, char** argv) {
                         std::snprintf(app.composer_status, sizeof(app.composer_status), "Region pick canceled");
                     }
 
-                    if (!show_help_overlay) {
+                    if (!ui.show_help_overlay) {
                         // Region pick overlay (composer)
                         bool picking_this_vp = app.composer_pick_region_active &&
                                                (app.composer_pick_region_viewport == vp_idx);
@@ -3191,63 +2524,63 @@ int main(int argc, char** argv) {
                             } else if (app.composer_pick_region_dragging && ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
                                 app.composer_pick_region_end_norm = to_norm(local_x, local_y);
                             } else if (app.composer_pick_region_dragging && ImGui::IsMouseReleased(ImGuiMouseButton_Left)) {
-                            app.composer_pick_region_dragging = false;
-                            ImVec2 a = app.composer_pick_region_start_norm;
-                            ImVec2 b = app.composer_pick_region_end_norm;
-                            float x0 = std::clamp(std::min(a.x, b.x), 0.0f, 1.0f);
-                            float y0 = std::clamp(std::min(a.y, b.y), 0.0f, 1.0f);
-                            float x1 = std::clamp(std::max(a.x, b.x), 0.0f, 1.0f);
-                            float y1 = std::clamp(std::max(a.y, b.y), 0.0f, 1.0f);
-                            const float min_delta = 1.0f / std::max(4.0f, (float)std::min(sim->nx, sim->ny));
-                            if (x1 - x0 < min_delta) x1 = x0 + min_delta;
-                            if (y1 - y0 < min_delta) y1 = y0 + min_delta;
-                            if (x1 > 1.0f) x1 = 1.0f;
-                            if (y1 > 1.0f) y1 = 1.0f;
+                                app.composer_pick_region_dragging = false;
+                                ImVec2 a = app.composer_pick_region_start_norm;
+                                ImVec2 b = app.composer_pick_region_end_norm;
+                                float x0 = std::clamp(std::min(a.x, b.x), 0.0f, 1.0f);
+                                float y0 = std::clamp(std::min(a.y, b.y), 0.0f, 1.0f);
+                                float x1 = std::clamp(std::max(a.x, b.x), 0.0f, 1.0f);
+                                float y1 = std::clamp(std::max(a.y, b.y), 0.0f, 1.0f);
+                                const float min_delta = 1.0f / std::max(4.0f, (float)std::min(sim->nx, sim->ny));
+                                if (x1 - x0 < min_delta) x1 = x0 + min_delta;
+                                if (y1 - y0 < min_delta) y1 = y0 + min_delta;
+                                if (x1 > 1.0f) x1 = 1.0f;
+                                if (y1 > 1.0f) y1 = 1.0f;
 
-                            bool updated = false;
-                            if (app.composer_pick_region_page >= 0 &&
-                                app.composer_pick_region_page < (int)app.composer_pages.size()) {
-                                ComposerPage& pg = app.composer_pages[app.composer_pick_region_page];
-                                if (app.composer_pick_region_target_item >= 0) {
-                                    for (auto& it : pg.items) {
-                                        if (it.id == app.composer_pick_region_target_item &&
-                                            it.type == COMPOSER_REGION) {
-                                            it.region_norm = ImVec4(x0, y0, x1, y1);
-                                            it.viewport_idx = app.composer_pick_region_viewport;
-                                            updated = true;
-                                            break;
+                                bool updated = false;
+                                if (app.composer_pick_region_page >= 0 &&
+                                    app.composer_pick_region_page < (int)app.composer_pages.size()) {
+                                    ComposerPage& pg = app.composer_pages[app.composer_pick_region_page];
+                                    if (app.composer_pick_region_target_item >= 0) {
+                                        for (auto& it : pg.items) {
+                                            if (it.id == app.composer_pick_region_target_item &&
+                                                it.type == COMPOSER_REGION) {
+                                                it.region_norm = ImVec4(x0, y0, x1, y1);
+                                                it.viewport_idx = app.composer_pick_region_viewport;
+                                                updated = true;
+                                                break;
+                                            }
                                         }
                                     }
-                                }
-                                if (!updated) {
-                                    float region_w = x1 - x0;
-                                    float region_h = y1 - y0;
-                                    float aspect = region_h > 1e-6f ? (region_w / region_h) : 1.0f;
-                                    float target_w = pg.res_w * 0.45f;
-                                    float target_h = target_w / aspect;
-                                    if (target_h > pg.res_h * 0.8f) {
-                                        target_h = pg.res_h * 0.8f;
-                                        target_w = target_h * aspect;
+                                    if (!updated) {
+                                        float region_w = x1 - x0;
+                                        float region_h = y1 - y0;
+                                        float aspect = region_h > 1e-6f ? (region_w / region_h) : 1.0f;
+                                        float target_w = pg.res_w * 0.45f;
+                                        float target_h = target_w / aspect;
+                                        if (target_h > pg.res_h * 0.8f) {
+                                            target_h = pg.res_h * 0.8f;
+                                            target_w = target_h * aspect;
+                                        }
+                                        ImVec2 pos(pg.res_w * 0.05f, pg.res_h * 0.1f);
+                                        composer_add_item(&app,
+                                                          pg,
+                                                          COMPOSER_REGION,
+                                                          app.composer_pick_region_viewport,
+                                                          pos,
+                                                          ImVec2(target_w, target_h));
+                                        pg.items.back().region_norm = ImVec4(x0, y0, x1, y1);
+                                        updated = true;
                                     }
-                                    ImVec2 pos(pg.res_w * 0.05f, pg.res_h * 0.1f);
-                                    composer_add_item(&app,
-                                                      pg,
-                                                      COMPOSER_REGION,
-                                                      app.composer_pick_region_viewport,
-                                                      pos,
-                                                      ImVec2(target_w, target_h));
-                                    pg.items.back().region_norm = ImVec4(x0, y0, x1, y1);
-                                    updated = true;
                                 }
+                                app.composer_pick_region_active = false;
+                                std::snprintf(app.composer_status,
+                                              sizeof(app.composer_status),
+                                              updated ? "Region captured (viewport %d)" : "Region capture failed",
+                                              app.composer_pick_region_viewport + 1);
                             }
-                            app.composer_pick_region_active = false;
-                            std::snprintf(app.composer_status,
-                                          sizeof(app.composer_status),
-                                          updated ? "Region captured (viewport %d)" : "Region capture failed",
-                                          app.composer_pick_region_viewport + 1);
-                        }
 
-                        if (app.composer_pick_region_dragging || picking_this_vp) {
+                            if (app.composer_pick_region_dragging || picking_this_vp) {
                                 ImVec2 a = app.composer_pick_region_dragging ? app.composer_pick_region_start_norm
                                                                              : app.composer_pick_region_start_norm;
                                 ImVec2 b = app.composer_pick_region_dragging ? app.composer_pick_region_end_norm
@@ -3272,7 +2605,7 @@ int main(int argc, char** argv) {
                             char label[16];
                             std::snprintf(label, sizeof(label), "%d", k);
                             overlay_dl->AddText(ImVec2(sx + 6.0f, sy - 6.0f), src_col, label);
-                            if (dragging_source && k == dragged_source_idx) {
+                            if (ui.dragging_source && k == ui.dragged_source_idx) {
                                 float radius = 10.0f;
                                 overlay_dl->AddCircle(ImVec2(sx, sy),
                                                       radius,
@@ -3301,49 +2634,49 @@ int main(int argc, char** argv) {
                                        (float)(r.y0 * (double)sim->ny * (double)vp_scale);
                             float y1 = p0.y + viewport_offset.y +
                                        (float)(r.y1 * (double)sim->ny * (double)vp_scale);
-                    ImVec2 b0(x0, y0);
-                    ImVec2 b1(x1, y1);
-                    bool mat_match = overlay_sel_mat && rect_matches_material(r, overlay_sel_mat);
-                    ImU32 bcol = block_col;
-                    if (i == app.selected_block) {
-                        bcol = block_sel_col;
-                    } else if (mat_match) {
-                        bcol = IM_COL32(0, 200, 255, 200);
-                    }
-                    overlay_dl->AddRect(b0, b1, bcol, 0.0f, 0, 1.5f);
-                    char blabel[16];
-                    std::snprintf(blabel, sizeof(blabel), "B%d", i);
-                    overlay_dl->AddText(ImVec2(x0 + 4.0f, y0 + 4.0f), bcol, blabel);
-                }
-
-                // Block placement preview (click-drag)
-                if (app.placing_block && app.block_first_set && app.active_viewport_idx == vp_idx) {
-                    float local_x = io.MousePos.x - p0.x;
-                    float local_y = io.MousePos.y - p0.y;
-                    if (local_x >= 0.0f && local_y >= 0.0f &&
-                        local_x < vp.size.x && local_y < vp.size.y) {
-                        float field_x = local_x - viewport_offset.x;
-                        float field_y = local_y - viewport_offset.y;
-                        int ix = (int)(field_x / (float)vp_scale);
-                        int iy = (int)(field_y / (float)vp_scale);
-                        if (ix >= 0 && ix < sim->nx && iy >= 0 && iy < sim->ny) {
-                            int i0 = app.block_first_i;
-                            int j0 = app.block_first_j;
-                            int i1 = ix;
-                            int j1 = iy;
-                            if (i1 < i0) std::swap(i0, i1);
-                            if (j1 < j0) std::swap(j0, j1);
-                            float x0 = p0.x + viewport_offset.x + (float)i0 * (float)vp_scale;
-                            float x1 = p0.x + viewport_offset.x + ((float)i1 + 1.0f) * (float)vp_scale;
-                            float y0 = p0.y + viewport_offset.y + (float)j0 * (float)vp_scale;
-                            float y1 = p0.y + viewport_offset.y + ((float)j1 + 1.0f) * (float)vp_scale;
-                            overlay_dl->AddRect(ImVec2(x0, y0), ImVec2(x1, y1),
-                                                IM_COL32(0, 200, 255, 255), 0.0f, 0, 2.0f);
-                            overlay_dl->AddRectFilled(ImVec2(x0, y0), ImVec2(x1, y1),
-                                                      IM_COL32(0, 200, 255, 40));
+                            ImVec2 b0(x0, y0);
+                            ImVec2 b1(x1, y1);
+                            bool mat_match = overlay_sel_mat && rect_matches_material(r, overlay_sel_mat);
+                            ImU32 bcol = block_col;
+                            if (i == app.selected_block) {
+                                bcol = block_sel_col;
+                            } else if (mat_match) {
+                                bcol = IM_COL32(0, 200, 255, 200);
+                            }
+                            overlay_dl->AddRect(b0, b1, bcol, 0.0f, 0, 1.5f);
+                            char blabel[16];
+                            std::snprintf(blabel, sizeof(blabel), "B%d", i);
+                            overlay_dl->AddText(ImVec2(x0 + 4.0f, y0 + 4.0f), bcol, blabel);
                         }
-                    }
-                }
+
+                        // Block placement preview (click-drag)
+                        if (app.placing_block && app.block_first_set && app.active_viewport_idx == vp_idx) {
+                            float local_x = io.MousePos.x - p0.x;
+                            float local_y = io.MousePos.y - p0.y;
+                            if (local_x >= 0.0f && local_y >= 0.0f &&
+                                local_x < vp.size.x && local_y < vp.size.y) {
+                                float field_x = local_x - viewport_offset.x;
+                                float field_y = local_y - viewport_offset.y;
+                                int ix = (int)(field_x / (float)vp_scale);
+                                int iy = (int)(field_y / (float)vp_scale);
+                                if (ix >= 0 && ix < sim->nx && iy >= 0 && iy < sim->ny) {
+                                    int i0 = app.block_first_i;
+                                    int j0 = app.block_first_j;
+                                    int i1 = ix;
+                                    int j1 = iy;
+                                    if (i1 < i0) std::swap(i0, i1);
+                                    if (j1 < j0) std::swap(j0, j1);
+                                    float x0 = p0.x + viewport_offset.x + (float)i0 * (float)vp_scale;
+                                    float x1 = p0.x + viewport_offset.x + ((float)i1 + 1.0f) * (float)vp_scale;
+                                    float y0 = p0.y + viewport_offset.y + (float)j0 * (float)vp_scale;
+                                    float y1 = p0.y + viewport_offset.y + ((float)j1 + 1.0f) * (float)vp_scale;
+                                    overlay_dl->AddRect(ImVec2(x0, y0), ImVec2(x1, y1),
+                                                        IM_COL32(0, 200, 255, 255), 0.0f, 0, 2.0f);
+                                    overlay_dl->AddRectFilled(ImVec2(x0, y0), ImVec2(x1, y1),
+                                                              IM_COL32(0, 200, 255, 40));
+                                }
+                            }
+                        }
 
                         // Preview marker for toolbar source tool
                         if (app.placing_source && app.active_viewport_idx == vp_idx) {
@@ -3372,7 +2705,7 @@ int main(int argc, char** argv) {
                             }
                         }
 
-                        if (paint_mode && app.active_viewport_idx == vp_idx) {
+                        if (ui.paint_mode && app.active_viewport_idx == vp_idx) {
                             float local_x = io.MousePos.x - p0.x;
                             float local_y = io.MousePos.y - p0.y;
                             if (local_x >= 0.0f && local_y >= 0.0f &&
@@ -3386,17 +2719,17 @@ int main(int argc, char** argv) {
                                                ((float)ix + 0.5f) * (float)vp_scale;
                                     float cy = p0.y + viewport_offset.y +
                                                ((float)iy + 0.5f) * (float)vp_scale;
-                                    float radius = (float)paint_brush_size * (float)vp_scale;
+                                    float radius = (float)ui.paint_brush_size * (float)vp_scale;
                                     ImU32 col_p = IM_COL32(255, 255, 0, 180);
-                                    if (paint_material_id >= 0) {
-                                        const Material* mat = material_library_get_by_id(paint_material_id);
+                                    if (ui.paint_material_id >= 0) {
+                                        const Material* mat = material_library_get_by_id(ui.paint_material_id);
                                         if (mat) {
                                             col_p = IM_COL32(mat->color_r, mat->color_g, mat->color_b, 200);
                                         }
                                     } else {
-                                        if (paint_material_type == 0) {
+                                        if (ui.paint_material_type == 0) {
                                             col_p = IM_COL32(255, 80, 80, 200);
-                                        } else if (paint_material_type == 1) {
+                                        } else if (ui.paint_material_type == 1) {
                                             col_p = IM_COL32(80, 160, 255, 200);
                                         } else {
                                             col_p = IM_COL32(120, 255, 120, 200);
@@ -3414,14 +2747,11 @@ int main(int argc, char** argv) {
                     hovered_idx >= 0 &&
                     ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows)) {
                     app.active_viewport_idx = hovered_idx;
-                    active_vp = ensure_active_viewport();
+                    active_vp = ensure_active_viewport(&app);
                     active_scale = active_vp ? (int)std::lround(active_vp->zoom) : active_scale;
                     if (active_scale < 1) active_scale = 1;
                 }
 
-                if (frame_counter <= 120) {
-                    debug_logf("frame %d: overlay after labels", frame_counter);
-                }
 
                 const float toolbar_w = 260.0f;
                 const float toolbar_h = 90.0f;
@@ -3447,240 +2777,209 @@ int main(int argc, char** argv) {
                 ImVec4 toolbar_bg(0.08f, 0.08f, 0.10f, 0.9f * toolbar_alpha);
                 ImGui::PushStyleColor(ImGuiCol_ChildBg, toolbar_bg);
                 ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(10.0f, 8.0f));
-                        ImGui::PushStyleVar(ImGuiStyleVar_Alpha, 0.75f + 0.25f * toolbar_alpha);
-                            if (ImGui::BeginChild("ViewportToolbar",
-                                                  ImVec2(toolbar_w, toolbar_h),
-                                                  true,
-                                                  ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoSavedSettings)) {
-                                if (frame_counter <= 120) {
-                                    debug_logf("frame %d: overlay toolbar begin", frame_counter);
-                                }
-                                if (ImGui::Button("Cfg", ImVec2(36.0f, 0.0f))) {
-                                    ImGui::OpenPopup("ViewportCfgPopup");
-                                }
-                                bool cfg_popup_open = ImGui::BeginPopup("ViewportCfgPopup");
-                                if (cfg_popup_open) {
-                                    if (active_vp) {
-                                        const char* viz_options[] = {"Ez", "|Ez|", "Hx", "Hy", "|H|", "Sx", "Sy", "|S|", "Ex (n/a)", "Ey (n/a)", "Hz (n/a)", "Material", "Overlay"};
-                                        int v = (int)active_vp->viz_mode;
-                                        if (ImGui::Combo("Channel", &v, viz_options, IM_ARRAYSIZE(viz_options))) {
-                                            active_vp->viz_mode = (ViewportViz)v;
-                                        }
-                                        ImGui::Separator();
-                                        ImGui::Checkbox("Grid", &active_vp->show_grid);
-                                        ImGui::Checkbox("Sources", &active_vp->show_sources);
-                                        ImGui::Checkbox("Vectors", &active_vp->show_vectors);
-                                    }
-                                    ImGui::Separator();
-                                    ImGui::Checkbox("Sync Zoom", &app.sync_zoom);
-                                    ImGui::Checkbox("Sync Pan", &app.sync_pan);
-                                    if (ImGui::IsPopupOpen("ViewportCfgPopup", ImGuiPopupFlags_AnyPopupId)) {
-                                        ImGui::EndPopup();
-                                    }
-                                }
-                            }
-                            ImVec2 focus = active_vp ? ImVec2(active_vp->size.x * 0.5f, active_vp->size.y * 0.5f)
-                                                     : ImVec2(app.viewport_size.x * 0.5f, app.viewport_size.y * 0.5f);
-                            ImGui::TextUnformatted("View");
-                    ImGui::PushButtonRepeat(true);
-                    if (ImGui::Button("-", ImVec2(26.0f, 0.0f))) {
+                ImGui::PushStyleVar(ImGuiStyleVar_Alpha, 0.75f + 0.25f * toolbar_alpha);
+                if (ImGui::BeginChild("ViewportToolbar",
+                                      ImVec2(toolbar_w, toolbar_h),
+                                      true,
+                                      ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoSavedSettings)) {
+                    if (ImGui::Button("Cfg", ImVec2(36.0f, 0.0f))) {
+                        ImGui::OpenPopup("ViewportCfgPopup");
+                    }
+                    bool cfg_popup_open = ImGui::BeginPopup("ViewportCfgPopup");
+                    if (cfg_popup_open) {
                         if (active_vp) {
-                            apply_zoom_at_point(active_vp, render, sim, &active_scale, focus.x, focus.y, 0.9f, false);
-                            if (app.sync_zoom) {
-                                for (int i = 0; i < 4; ++i) {
-                                    if (!app.viewports[i].valid) continue;
-                                    app.viewports[i].zoom = active_vp->zoom;
-                                }
+                            const char* viz_options[] = {"Ez", "|Ez|", "Hx", "Hy", "|H|", "Sx", "Sy", "|S|", "Ex (n/a)", "Ey (n/a)", "Hz (n/a)", "Material", "Overlay"};
+                            int v = (int)active_vp->viz_mode;
+                            if (ImGui::Combo("Channel", &v, viz_options, IM_ARRAYSIZE(viz_options))) {
+                                active_vp->viz_mode = (ViewportViz)v;
                             }
-                            scale = active_scale;
-                            app.hud_zoom_value = active_vp->zoom;
-                            app.hud_zoom_timer = 1.0f;
+                            ImGui::Separator();
+                            ImGui::Checkbox("Grid", &active_vp->show_grid);
+                            ImGui::Checkbox("Sources", &active_vp->show_sources);
+                            ImGui::Checkbox("Vectors", &active_vp->show_vectors);
+                        }
+                        ImGui::Separator();
+                        ImGui::Checkbox("Sync Zoom", &app.sync_zoom);
+                        ImGui::Checkbox("Sync Pan", &app.sync_pan);
+                        if (ImGui::IsPopupOpen("ViewportCfgPopup", ImGuiPopupFlags_AnyPopupId)) {
+                            ImGui::EndPopup();
                         }
                     }
-                    ImGui::SameLine();
-                    if (ImGui::Button("Fit", ImVec2(50.0f, 0.0f))) {
-                        if (app.viewport_valid && sim && active_vp) {
-                            float fit_scale_x = active_vp->size.x / (float)sim->nx;
-                            float fit_scale_y = active_vp->size.y / (float)sim->ny;
-                            float fit_zoom = std::max(0.5f, std::min(fit_scale_x, fit_scale_y));
-                            active_vp->zoom = fit_zoom;
-                            active_scale = (int)std::lround(fit_zoom);
-                            if (active_scale < 1) active_scale = 1;
-                            render->scale = active_scale;
-                            active_vp->pan_x = 0.0f;
-                            active_vp->pan_y = 0.0f;
-                            clamp_pan_offset(active_vp, sim, active_scale);
-                            if (app.sync_zoom) {
-                                for (int i = 0; i < 4; ++i) {
-                                    if (!app.viewports[i].valid) continue;
-                                    app.viewports[i].zoom = active_vp->zoom;
-                                    app.viewports[i].pan_x = active_vp->pan_x;
-                                    app.viewports[i].pan_y = active_vp->pan_y;
-                                }
+                }
+                ImVec2 focus = active_vp ? ImVec2(active_vp->size.x * 0.5f, active_vp->size.y * 0.5f)
+                                         : ImVec2(app.viewport_size.x * 0.5f, app.viewport_size.y * 0.5f);
+                ImGui::TextUnformatted("View");
+                ImGui::PushButtonRepeat(true);
+                if (ImGui::Button("-", ImVec2(26.0f, 0.0f))) {
+                    if (active_vp) {
+                        apply_zoom_at_point(active_vp, render, sim, &active_scale, focus.x, focus.y, 0.9f, false);
+                        sync_zoom_from(&app, *active_vp);
+                        ui.scale = active_scale;
+                        show_zoom_hud(&app, active_vp->zoom);
+                    }
+                }
+                ImGui::SameLine();
+                if (ImGui::Button("Fit", ImVec2(50.0f, 0.0f))) {
+                    if (app.viewport_valid && sim && active_vp) {
+                        float fit_scale_x = active_vp->size.x / (float)sim->nx;
+                        float fit_scale_y = active_vp->size.y / (float)sim->ny;
+                        float fit_zoom = std::max(0.5f, std::min(fit_scale_x, fit_scale_y));
+                        active_vp->zoom = fit_zoom;
+                        active_scale = (int)std::lround(fit_zoom);
+                        if (active_scale < 1) active_scale = 1;
+                        render->scale = active_scale;
+                        active_vp->pan_x = 0.0f;
+                        active_vp->pan_y = 0.0f;
+                        clamp_pan_offset(active_vp, sim, active_scale);
+                        if (app.sync_zoom) {
+                            for (int i = 0; i < 4; ++i) {
+                                if (!app.viewports[i].valid) continue;
+                                app.viewports[i].zoom = active_vp->zoom;
+                                app.viewports[i].pan_x = active_vp->pan_x;
+                                app.viewports[i].pan_y = active_vp->pan_y;
                             }
-                            scale = active_scale;
-                            app.hud_zoom_value = active_vp->zoom;
-                            app.hud_pan_value = ImVec2(active_vp->pan_x, active_vp->pan_y);
-                            app.hud_zoom_timer = 1.0f;
-                            app.hud_pan_timer = 1.0f;
                         }
+                        ui.scale = active_scale;
+                        app.hud_zoom_value = active_vp->zoom;
+                        app.hud_pan_value = ImVec2(active_vp->pan_x, active_vp->pan_y);
+                        app.hud_zoom_timer = 1.0f;
+                        app.hud_pan_timer = 1.0f;
                     }
-                    ImGui::SameLine();
-                    if (ImGui::Button("1:1", ImVec2(40.0f, 0.0f))) {
-                        if (app.viewport_valid && sim && active_vp) {
-                            active_vp->zoom = 1.0f;
-                            active_scale = 1;
-                            render->scale = active_scale;
-                            active_vp->pan_x = 0.0f;
-                            active_vp->pan_y = 0.0f;
-                            clamp_pan_offset(active_vp, sim, active_scale);
-                            scale = active_scale;
-                            app.hud_zoom_value = active_vp->zoom;
-                            app.hud_pan_value = ImVec2(active_vp->pan_x, active_vp->pan_y);
-                            app.hud_zoom_timer = 1.0f;
-                            app.hud_pan_timer = 1.0f;
-                        }
+                }
+                ImGui::SameLine();
+                if (ImGui::Button("1:1", ImVec2(40.0f, 0.0f))) {
+                    if (app.viewport_valid && sim && active_vp) {
+                        active_vp->zoom = 1.0f;
+                        active_scale = 1;
+                        render->scale = active_scale;
+                        active_vp->pan_x = 0.0f;
+                        active_vp->pan_y = 0.0f;
+                        clamp_pan_offset(active_vp, sim, active_scale);
+                        ui.scale = active_scale;
+                        app.hud_zoom_value = active_vp->zoom;
+                        app.hud_pan_value = ImVec2(active_vp->pan_x, active_vp->pan_y);
+                        app.hud_zoom_timer = 1.0f;
+                        app.hud_pan_timer = 1.0f;
                     }
-                    ImGui::SameLine();
-                    if (ImGui::Button("Reset", ImVec2(60.0f, 0.0f))) {
-                        if (active_vp) {
-                            reset_view_transform(active_vp, render, sim, &active_scale, kDefaultViewportZoom);
-                            clamp_pan_offset(active_vp, sim, active_scale);
-                            scale = active_scale;
-                            app.hud_zoom_value = active_vp->zoom;
-                            app.hud_pan_value = ImVec2(active_vp->pan_x, active_vp->pan_y);
-                            app.hud_zoom_timer = 1.0f;
-                            app.hud_pan_timer = 1.0f;
-                        }
+                }
+                ImGui::SameLine();
+                if (ImGui::Button("Reset", ImVec2(60.0f, 0.0f))) {
+                    if (active_vp) {
+                        reset_view_transform(active_vp, render, sim, &active_scale, kDefaultViewportZoom);
+                        clamp_pan_offset(active_vp, sim, active_scale);
+                        ui.scale = active_scale;
+                        app.hud_zoom_value = active_vp->zoom;
+                        app.hud_pan_value = ImVec2(active_vp->pan_x, active_vp->pan_y);
+                        app.hud_zoom_timer = 1.0f;
+                        app.hud_pan_timer = 1.0f;
                     }
-                    ImGui::SameLine();
-                    if (ImGui::Button("+", ImVec2(26.0f, 0.0f))) {
-                        if (active_vp) {
-                            apply_zoom_at_point(active_vp, render, sim, &active_scale, focus.x, focus.y, 1.1f, false);
-                            if (app.sync_zoom) {
-                                for (int i = 0; i < 4; ++i) {
-                                    if (!app.viewports[i].valid) continue;
-                                    app.viewports[i].zoom = active_vp->zoom;
-                                }
-                            }
-                            scale = active_scale;
-                            app.hud_zoom_value = active_vp->zoom;
-                            app.hud_zoom_timer = 1.0f;
-                        }
+                }
+                ImGui::SameLine();
+                if (ImGui::Button("+", ImVec2(26.0f, 0.0f))) {
+                    if (active_vp) {
+                        apply_zoom_at_point(active_vp, render, sim, &active_scale, focus.x, focus.y, 1.1f, false);
+                        sync_zoom_from(&app, *active_vp);
+                        ui.scale = active_scale;
+                        show_zoom_hud(&app, active_vp->zoom);
                     }
-                    ImGui::PopButtonRepeat();
-                    if (frame_counter <= 120) {
-                        debug_logf("frame %d: toolbar after zoom buttons", frame_counter);
-                    }
+                }
+                ImGui::PopButtonRepeat();
 
-                    ImGui::Spacing();
-                    ImGui::Separator();
-                    ImGui::Spacing();
+                ImGui::Spacing();
+                ImGui::Separator();
+                ImGui::Spacing();
 
-                    auto toggle_button = [&](const char* label, bool* value, const ImVec4& on_col) {
-                        bool is_on = value ? *value : false;
-                        if (!value) {
-                            ImGui::BeginDisabled();
-                        }
-                        ImVec4 off_col(0.16f, 0.16f, 0.18f, 0.7f);
-                        ImVec4 off_hover(0.20f, 0.20f, 0.24f, 0.8f);
-                        ImVec4 off_active(0.24f, 0.24f, 0.28f, 0.9f);
-                        auto clamp_color = [](const ImVec4& c, float delta) {
-                            return ImVec4(std::clamp(c.x + delta, 0.0f, 1.0f),
-                                          std::clamp(c.y + delta, 0.0f, 1.0f),
-                                          std::clamp(c.z + delta, 0.0f, 1.0f),
-                                          c.w);
-                        };
-                        ImVec4 on_hover = clamp_color(on_col, 0.05f);
-                        ImVec4 on_active = clamp_color(on_col, 0.08f);
-                        ImGui::PushStyleColor(ImGuiCol_Button, is_on ? on_col : off_col);
-                        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, is_on ? on_hover : off_hover);
-                        ImGui::PushStyleColor(ImGuiCol_ButtonActive, is_on ? on_active : off_active);
-                        bool clicked = ImGui::Button(label, ImVec2(70.0f, 0.0f));
-                        ImGui::PopStyleColor(3);
-                        if (clicked && value) {
-                            *value = !*value;
-                            is_on = *value;
-                        }
-                        if (!value) {
-                            ImGui::EndDisabled();
-                        }
+                auto toggle_button = [&](const char* label, bool* value, const ImVec4& on_col) {
+                    bool is_on = value ? *value : false;
+                    if (!value) {
+                        ImGui::BeginDisabled();
+                    }
+                    ImVec4 off_col(0.16f, 0.16f, 0.18f, 0.7f);
+                    ImVec4 off_hover(0.20f, 0.20f, 0.24f, 0.8f);
+                    ImVec4 off_active(0.24f, 0.24f, 0.28f, 0.9f);
+                    auto clamp_color = [](const ImVec4& c, float delta) {
+                        return ImVec4(std::clamp(c.x + delta, 0.0f, 1.0f),
+                                      std::clamp(c.y + delta, 0.0f, 1.0f),
+                                      std::clamp(c.z + delta, 0.0f, 1.0f),
+                                      c.w);
                     };
-
-                    toggle_button("Grid",
-                                  active_vp ? &active_vp->show_grid : nullptr,
-                                  ImVec4(0.16f, 0.35f, 0.22f, 0.9f));
-                    ImGui::SameLine();
-                    toggle_button("Axis", &app.show_axis_overlay, ImVec4(0.20f, 0.32f, 0.50f, 0.9f));
-                    ImGui::SameLine();
-                    if (ImGui::Button("Center", ImVec2(70.0f, 0.0f))) {
-                        if (app.viewport_valid && sim && active_vp) {
-                            active_vp->pan_x = 0.0f;
-                            active_vp->pan_y = 0.0f;
-                            clamp_pan_offset(active_vp, sim, active_scale);
-                            if (app.sync_pan) {
-                                for (int i = 0; i < 4; ++i) {
-                                    if (!app.viewports[i].valid) continue;
-                                    app.viewports[i].pan_x = active_vp->pan_x;
-                                    app.viewports[i].pan_y = active_vp->pan_y;
-                                }
-                            }
-                            app.hud_pan_value = ImVec2(active_vp->pan_x, active_vp->pan_y);
-                            app.hud_pan_timer = 1.0f;
-                        }
+                    ImVec4 on_hover = clamp_color(on_col, 0.05f);
+                    ImVec4 on_active = clamp_color(on_col, 0.08f);
+                    ImGui::PushStyleColor(ImGuiCol_Button, is_on ? on_col : off_col);
+                    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, is_on ? on_hover : off_hover);
+                    ImGui::PushStyleColor(ImGuiCol_ButtonActive, is_on ? on_active : off_active);
+                    bool clicked = ImGui::Button(label, ImVec2(70.0f, 0.0f));
+                    ImGui::PopStyleColor(3);
+                    if (clicked && value) {
+                        *value = !*value;
+                        is_on = *value;
                     }
-                    ImGui::SameLine();
-                    ImGui::TextDisabled("|");
-                    ImGui::SameLine();
+                    if (!value) {
+                        ImGui::EndDisabled();
+                    }
+                };
 
-                    ImVec2 offset = active_vp ? compute_viewport_offset(*active_vp, sim, active_scale)
-                                              : ImVec2(0.0f, 0.0f);
-                    int mx = 0;
-                    int my = 0;
-                    SDL_GetMouseState(&mx, &my);
-                    float local_x = active_vp ? (float)mx - (app.viewport_pos.x + active_vp->pos.x) : -1.0f;
-                    float local_y = active_vp ? (float)my - (app.viewport_pos.y + active_vp->pos.y) : -1.0f;
-                    if (active_vp &&
-                        local_x >= 0.0f && local_x < active_vp->size.x &&
-                        local_y >= 0.0f && local_y < active_vp->size.y) {
-                        float field_x = local_x - offset.x;
-                        float field_y = local_y - offset.y;
-                        int ix = (int)(field_x / (float)active_scale);
-                        int iy = (int)(field_y / (float)active_scale);
-                        if (ix >= 0 && ix < sim->nx && iy >= 0 && iy < sim->ny) {
-                            ImGui::Text("Cell: (%d, %d)", ix, iy);
-                        } else {
-                            ImGui::TextUnformatted("Cell: --");
-                        }
+                toggle_button("Grid",
+                              active_vp ? &active_vp->show_grid : nullptr,
+                              ImVec4(0.16f, 0.35f, 0.22f, 0.9f));
+                ImGui::SameLine();
+                toggle_button("Axis", &app.show_axis_overlay, ImVec4(0.20f, 0.32f, 0.50f, 0.9f));
+                ImGui::SameLine();
+                if (ImGui::Button("Center", ImVec2(70.0f, 0.0f))) {
+                    if (app.viewport_valid && sim && active_vp) {
+                        active_vp->pan_x = 0.0f;
+                        active_vp->pan_y = 0.0f;
+                        clamp_pan_offset(active_vp, sim, active_scale);
+                        sync_pan_from(&app, *active_vp);
+                        show_pan_hud(&app, *active_vp);
+                    }
+                }
+                ImGui::SameLine();
+                ImGui::TextDisabled("|");
+                ImGui::SameLine();
+
+                ImVec2 offset = active_vp ? compute_viewport_offset(*active_vp, sim, active_scale)
+                                          : ImVec2(0.0f, 0.0f);
+                int mx = 0;
+                int my = 0;
+                SDL_GetMouseState(&mx, &my);
+                float local_x = active_vp ? (float)mx - (app.viewport_pos.x + active_vp->pos.x) : -1.0f;
+                float local_y = active_vp ? (float)my - (app.viewport_pos.y + active_vp->pos.y) : -1.0f;
+                if (active_vp &&
+                    local_x >= 0.0f && local_x < active_vp->size.x &&
+                    local_y >= 0.0f && local_y < active_vp->size.y) {
+                    float field_x = local_x - offset.x;
+                    float field_y = local_y - offset.y;
+                    int ix = (int)(field_x / (float)active_scale);
+                    int iy = (int)(field_y / (float)active_scale);
+                    if (ix >= 0 && ix < sim->nx && iy >= 0 && iy < sim->ny) {
+                        ImGui::Text("Cell: (%d, %d)", ix, iy);
                     } else {
                         ImGui::TextUnformatted("Cell: --");
                     }
-
-                    ImGui::Separator();
-                    if (frame_counter <= 120) {
-                        debug_logf("frame %d: toolbar after cell block", frame_counter);
-                    }
-                    if (active_vp) {
-                        const char* viz_options[] = {"Ez", "|Ez|", "Hx", "Hy", "|H|", "Sx", "Sy", "|S|", "Ex (n/a)", "Ey (n/a)", "Hz (n/a)", "Material", "Overlay"};
-                        int v = (int)active_vp->viz_mode;
-                        if (ImGui::Combo("Visualization", &v, viz_options, IM_ARRAYSIZE(viz_options))) {
-                            active_vp->viz_mode = (ViewportViz)v;
-                        }
-                        ImGui::Checkbox("Sync Zoom", &app.sync_zoom);
-                        ImGui::SameLine();
-                        ImGui::Checkbox("Sync Pan", &app.sync_pan);
-                    }
-                    if (frame_counter <= 120) {
-                        debug_logf("frame %d: toolbar end block", frame_counter);
-                    }
+                } else {
+                    ImGui::TextUnformatted("Cell: --");
                 }
-                ImGui::EndChild();
-                ImGui::PopStyleVar(2);
-                ImGui::PopStyleColor();
 
-                {
+                ImGui::Separator();
+                if (active_vp) {
+                    const char* viz_options[] = {"Ez", "|Ez|", "Hx", "Hy", "|H|", "Sx", "Sy", "|S|", "Ex (n/a)", "Ey (n/a)", "Hz (n/a)", "Material", "Overlay"};
+                    int v = (int)active_vp->viz_mode;
+                    if (ImGui::Combo("Visualization", &v, viz_options, IM_ARRAYSIZE(viz_options))) {
+                        active_vp->viz_mode = (ViewportViz)v;
+                    }
+                    ImGui::Checkbox("Sync Zoom", &app.sync_zoom);
+                    ImGui::SameLine();
+                    ImGui::Checkbox("Sync Pan", &app.sync_pan);
+                }
+            }
+            ImGui::EndChild();
+            ImGui::PopStyleVar(2);
+            ImGui::PopStyleColor();
+
+            {
                 // HUD badges and overlays (local scope)
-                ViewportInstance* active_vp = ensure_active_viewport();
+                ViewportInstance* active_vp = ensure_active_viewport(&app);
                 int active_scale = active_vp ? (int)std::lround(active_vp->zoom) : 1;
                 if (active_scale < 1) active_scale = 1;
 
@@ -4042,7 +3341,7 @@ int main(int argc, char** argv) {
                     int cy = app.context_menu_cell_j;
                     ImGui::Text("Cell (%d, %d)", cx, cy);
                     ImGui::Separator();
-                    if (paused && app.viewport_valid) {
+                    if (ui.paused && app.viewport_valid) {
                         if (ImGui::MenuItem("Save viewport snapshot (PNG)")) {
                             std::filesystem::create_directories("recordings");
                             time_t now = time(nullptr);
@@ -4091,7 +3390,7 @@ int main(int argc, char** argv) {
                         }
                         ImGui::Separator();
                     }
-                    if (paused && ImGui::MenuItem("Save viewport snapshot (PNG)")) {
+                    if (ui.paused && ImGui::MenuItem("Save viewport snapshot (PNG)")) {
                         std::filesystem::create_directories("recordings");
                         time_t now = time(nullptr);
                         struct tm* tm_info = localtime(&now);
@@ -4132,7 +3431,7 @@ int main(int argc, char** argv) {
                         app.show_context_menu = false;
                     }
                     if (ImGui::MenuItem("Add Material Block Here")) {
-                        create_block_at(&wizard, &bootstrap, sim, &app, cx, cy);
+                        create_block_at(&wizard, &ui.bootstrap, sim, &app, cx, cy);
                     }
                     ImGui::Separator();
                     if (ImGui::MenuItem("Measure Distance (R)")) {
@@ -4151,7 +3450,7 @@ int main(int argc, char** argv) {
                             active_vp->pan_x = 0.0f;
                             active_vp->pan_y = 0.0f;
                             clamp_pan_offset(active_vp, sim, active_scale);
-                            scale = active_scale;
+                            ui.scale = active_scale;
                             app.hud_zoom_value = active_vp->zoom;
                             app.hud_pan_value = ImVec2(active_vp->pan_x, active_vp->pan_y);
                             app.hud_zoom_timer = 1.0f;
@@ -4186,15 +3485,11 @@ int main(int argc, char** argv) {
                 }
             }
             ImGui::End();
-            if (frame_counter <= 120) {
-                debug_logf("frame %d: overlay window end", frame_counter);
-            }
         }
 
-        app.paint_material_id = paint_material_id;
-        draw_material_browser(&app, &paint_material_id);
-        app.paint_material_id = paint_material_id;
-
+        app.paint_material_id = ui.paint_material_id;
+        draw_material_browser(&app, &ui.paint_material_id);
+        app.paint_material_id = ui.paint_material_id;
         draw_sparameter_window(&app);
         draw_smith_chart(&app);
 
@@ -4395,7 +3690,7 @@ int main(int argc, char** argv) {
                 app.placing_source = false;
                 app.new_source_modal_open = false;
                 new_source_popup_open = false;
-                paused = app.new_source_pause_was_paused;
+                ui.paused = app.new_source_pause_was_paused;
                 ImGui::CloseCurrentPopup();
             }
 
@@ -4403,7 +3698,7 @@ int main(int argc, char** argv) {
                 app.placing_source = false;
                 app.new_source_modal_open = false;
                 new_source_popup_open = false;
-                paused = app.new_source_pause_was_paused;
+                ui.paused = app.new_source_pause_was_paused;
                 ImGui::CloseCurrentPopup();
             }
 
@@ -4417,7 +3712,7 @@ int main(int argc, char** argv) {
             app.new_source_modal_open = false;
             app.placing_source = false;
             app.placing_block = false;
-            paused = app.new_source_pause_was_paused;
+            ui.paused = app.new_source_pause_was_paused;
         }
 
         // -----------------------------------------------------------------
@@ -4486,7 +3781,7 @@ int main(int argc, char** argv) {
                         r.sigma = app.new_block_sigma;
                     }
                     wizard.cfg.material_rect_count = idx + 1;
-                    apply_wizard_materials_to_sim(wizard, &bootstrap, sim);
+                    apply_wizard_materials_to_sim(wizard, &ui.bootstrap, sim);
                     app.selected_block = idx;
                     ui_log_add(&app, "Added block #%d", idx);
                 } else {
@@ -4507,13 +3802,10 @@ int main(int argc, char** argv) {
             app.new_block_modal_open = false;
         }
 
-        if (frame_counter <= 120) {
-            debug_logf("frame %d: before imgui render", frame_counter);
-        }
         ImGui::Render();
         ImGui_ImplSDLRenderer2_RenderDrawData(ImGui::GetDrawData(), render->renderer);
         if (app.composer_request_animation) {
-            bool ok = export_composer_animation(&app, render, sim, &scope, app.composer_request_page, false);
+            bool ok = export_composer_animation(&app, render, sim, &ui.scope, app.composer_request_page, false);
             if (!ok) {
                 std::snprintf(app.composer_status,
                               sizeof(app.composer_status),
@@ -4523,7 +3815,7 @@ int main(int argc, char** argv) {
             }
             app.composer_request_animation = false;
         } else if (app.composer_request_export) {
-            bool ok = export_composer_page(&app, render, sim, &scope, app.composer_request_page);
+            bool ok = export_composer_page(&app, render, sim, &ui.scope, app.composer_request_page);
             if (!ok) {
                 std::snprintf(app.composer_status,
                               sizeof(app.composer_status),
@@ -4535,7 +3827,7 @@ int main(int argc, char** argv) {
         }
         if (app.composer_request_export_all) {
             for (int pi = 0; pi < (int)app.composer_pages.size(); ++pi) {
-                bool ok = export_composer_page(&app, render, sim, &scope, pi);
+                bool ok = export_composer_page(&app, render, sim, &ui.scope, pi);
                 if (!ok) {
                     ui_log_add(&app, "Composer export failed for page %d", pi + 1);
                 }
@@ -4546,27 +3838,11 @@ int main(int argc, char** argv) {
                           app.composer_pages.size());
             app.composer_request_export_all = false;
         }
-        SDL_RenderPresent(render->renderer);
 
-        if (frame_counter <= 120) {
-            debug_logf("frame %d: after present", frame_counter);
-        }
+        SDL_RenderPresent(render->renderer);
         SDL_Delay(UI_DELAY_MS);
     }
 
-    scope_free(&scope);
-    ImGui_ImplSDLRenderer2_Shutdown();
-    ImGui_ImplSDL2_Shutdown();
-    ImPlot::DestroyContext();
-    ImGui::DestroyContext();
-    render_free(render);
-    material_library_shutdown();
-    simulation_bootstrap_shutdown(&bootstrap);
-    if (app.composer_preview_tex) {
-        SDL_DestroyTexture(app.composer_preview_tex);
-        app.composer_preview_tex = nullptr;
-    }
-    debug_log_close();
-
+    shutdown_session(ui);
     return 0;
 }

@@ -218,7 +218,7 @@ void reset_view_transform(ViewportInstance* vp,
     vp->pan_y = 0.0f;
 }
 
-void render_grid_overlay(RenderContext* render, const SimulationState* sim, SDL_Color color, int grid_step) {
+static void render_grid_overlay(RenderContext* render, const SimulationState* sim, SDL_Color color, int grid_step) {
     if (!render || !sim) return;
     SDL_Renderer* rr = render->renderer;
     if (!rr) return;
@@ -267,9 +267,9 @@ static SDL_Color material_color_from_epsilon(double eps) {
     return color;
 }
 
-void render_material_distribution(RenderContext* render,
-                                  const SimulationState* sim,
-                                  int scale) {
+static void render_material_distribution(RenderContext* render,
+                                         const SimulationState* sim,
+                                         int scale) {
     if (!render || !render->renderer || !sim || scale <= 0) return;
     int offset_x = (int)std::lround(render->offset_x);
     int offset_y = (int)std::lround(render->offset_y);
@@ -284,10 +284,10 @@ void render_material_distribution(RenderContext* render,
     }
 }
 
-void render_material_overlay(RenderContext* render,
-                             const SimulationState* sim,
-                             int scale,
-                             float alpha) {
+static void render_material_overlay(RenderContext* render,
+                                    const SimulationState* sim,
+                                    int scale,
+                                    float alpha) {
     if (!render || !render->renderer || !sim || scale <= 0) return;
     if (alpha <= 0.0f) return;
     int offset_x = (int)std::lround(render->offset_x);
@@ -330,4 +330,240 @@ void render_material_outlines(RenderContext* render,
             }
         }
     }
+}
+
+ViewportInstance* ensure_active_viewport(AppState* app) {
+    if (app->active_viewport_idx >= 0 &&
+        app->active_viewport_idx < 4 &&
+        app->viewports[app->active_viewport_idx].valid) {
+        return &app->viewports[app->active_viewport_idx];
+    }
+    for (int i = 0; i < 4; ++i) {
+        if (app->viewports[i].valid) {
+            app->active_viewport_idx = i;
+            return &app->viewports[i];
+        }
+    }
+    return nullptr;
+}
+
+bool over_viewport_toolbar(const AppState& app, int mx, int my) {
+    if (!app.toolbar_valid) return false;
+    float x0 = app.toolbar_screen_min.x;
+    float y0 = app.toolbar_screen_min.y;
+    return (float)mx >= x0 && (float)mx <= x0 + app.toolbar_screen_size.x &&
+           (float)my >= y0 && (float)my <= y0 + app.toolbar_screen_size.y;
+}
+
+void sync_zoom_from(AppState* app, const ViewportInstance& vp) {
+    if (!app->sync_zoom) return;
+    for (int i = 0; i < 4; ++i) {
+        if (app->viewports[i].valid) app->viewports[i].zoom = vp.zoom;
+    }
+}
+
+void sync_pan_from(AppState* app, const ViewportInstance& vp) {
+    if (!app->sync_pan) return;
+    for (int i = 0; i < 4; ++i) {
+        if (!app->viewports[i].valid) continue;
+        app->viewports[i].pan_x = vp.pan_x;
+        app->viewports[i].pan_y = vp.pan_y;
+    }
+}
+
+void show_zoom_hud(AppState* app, float zoom) {
+    app->hud_zoom_value = zoom;
+    app->hud_zoom_timer = 1.0f;
+}
+
+void show_pan_hud(AppState* app, const ViewportInstance& vp) {
+    app->hud_pan_value = ImVec2(vp.pan_x, vp.pan_y);
+    app->hud_pan_timer = 1.0f;
+}
+
+void update_split_layout(UiSession& ui) {
+    AppState& app = ui.app;
+    compute_viewport_layout(&app, app.viewport_size);
+    bool layout_switched = (app.viewport_layout != ui.last_layout);
+    if (layout_switched && app.viewport_layout == VIEWPORT_QUAD) {
+        const ViewportViz quad_defaults[4] = {
+            VIEWPORT_VIZ_EZ,     // A
+            VIEWPORT_VIZ_HX,     // B
+            VIEWPORT_VIZ_HY,     // C
+            VIEWPORT_VIZ_S_MAG    // D
+        };
+        for (int i = 0; i < 4; ++i) {
+            if (app.viewports[i].valid) {
+                app.viewports[i].viz_mode = quad_defaults[i];
+            }
+        }
+        app.active_viewport_idx = 0;
+    }
+    ui.last_layout = app.viewport_layout;
+}
+
+static void render_viewport_vectors(RenderContext* render, const SimulationState* sim, const ViewportInstance& vp, ImVec2 vp_offset, int vp_scale) {
+    bool use_h = (vp.viz_mode == VIEWPORT_VIZ_HX ||
+                  vp.viz_mode == VIEWPORT_VIZ_HY ||
+                  vp.viz_mode == VIEWPORT_VIZ_HMAG);
+    bool use_s = (vp.viz_mode == VIEWPORT_VIZ_SX ||
+                  vp.viz_mode == VIEWPORT_VIZ_SY ||
+                  vp.viz_mode == VIEWPORT_VIZ_S_MAG);
+    if (use_h || use_s) {
+        SDL_SetRenderDrawColor(render->renderer, 80, 220, 255, 180);
+        int stride = (int)std::max(4.0f, 24.0f / (float)vp_scale);
+        float arrow_scale = std::min(18.0f, (float)vp_scale * 3.0f);
+        for (int i = 0; i < sim->nx; i += stride) {
+            for (int j = 0; j < sim->ny; j += stride) {
+                float vx = 0.0f, vy = 0.0f;
+                if (use_h) {
+                    vx = (float)sim->Hy[i][j];
+                    vy = -(float)sim->Hx[i][j];
+                } else if (use_s) {
+                    vx = (float)(sim->Ez[i][j] * sim->Hy[i][j]);
+                    vy = (float)(-sim->Ez[i][j] * sim->Hx[i][j]);
+                }
+                float mag = std::sqrt(vx * vx + vy * vy);
+                if (mag < 1e-6f) continue;
+                vx /= mag;
+                vy /= mag;
+                float len = arrow_scale;
+                float cx = vp_offset.x + ((float)i + 0.5f) * (float)vp_scale;
+                float cy = vp_offset.y + ((float)j + 0.5f) * (float)vp_scale;
+                SDL_RenderDrawLine(render->renderer,
+                                   (int)cx,
+                                   (int)cy,
+                                   (int)(cx + vx * len),
+                                   (int)(cy + vy * len));
+            }
+        }
+    }
+}
+
+static void render_viewport_pane(UiSession& ui, ViewportInstance& vp) {
+    AppState& app = ui.app;
+    SimulationState* sim = ui.sim;
+    RenderContext* render = ui.render;
+    SDL_Rect vp_rect = {(int)vp.pos.x, (int)vp.pos.y, (int)vp.size.x, (int)vp.size.y};
+    SDL_RenderSetViewport(render->renderer, &vp_rect);
+
+    int vp_scale = (int)std::lround(vp.zoom);
+    if (vp_scale < 1) vp_scale = 1;
+    render->scale = vp_scale;
+    ImVec2 vp_offset = compute_viewport_offset(vp, sim, vp_scale);
+    render->offset_x = vp_offset.x;
+    render->offset_y = vp_offset.y;
+
+    double vmax = ui.vmax_smooth;
+    if (vmax <= 0.0) vmax = 1.0;
+
+    bool channel_na = false;
+    switch (vp.viz_mode) {
+        case VIEWPORT_VIZ_EZ:
+            render_field_channel_heatmap(render, sim, FIELD_CH_EZ, vmax, 1.0, &channel_na);
+            break;
+        case VIEWPORT_VIZ_EZ_ABS:
+            render_field_channel_heatmap(render, sim, FIELD_CH_EZ_ABS, vmax, 1.0, &channel_na);
+            break;
+        case VIEWPORT_VIZ_HX:
+            render_field_channel_heatmap(render, sim, FIELD_CH_HX, vmax, 1.0, &channel_na);
+            break;
+        case VIEWPORT_VIZ_HY:
+            render_field_channel_heatmap(render, sim, FIELD_CH_HY, vmax, 1.0, &channel_na);
+            break;
+        case VIEWPORT_VIZ_HMAG:
+            render_field_channel_heatmap(render, sim, FIELD_CH_H_MAG, vmax, 1.0, &channel_na);
+            break;
+        case VIEWPORT_VIZ_SX:
+            render_field_channel_heatmap(render, sim, FIELD_CH_SX, vmax, 1.0, &channel_na);
+            break;
+        case VIEWPORT_VIZ_SY:
+            render_field_channel_heatmap(render, sim, FIELD_CH_SY, vmax, 1.0, &channel_na);
+            break;
+        case VIEWPORT_VIZ_S_MAG:
+            render_field_channel_heatmap(render, sim, FIELD_CH_S_MAG, vmax, 1.0, &channel_na);
+            break;
+        case VIEWPORT_VIZ_EX:
+            render_field_channel_heatmap(render, sim, FIELD_CH_EX, vmax, 1.0, &channel_na);
+            break;
+        case VIEWPORT_VIZ_EY:
+            render_field_channel_heatmap(render, sim, FIELD_CH_EY, vmax, 1.0, &channel_na);
+            break;
+        case VIEWPORT_VIZ_HZ:
+            render_field_channel_heatmap(render, sim, FIELD_CH_HZ, vmax, 1.0, &channel_na);
+            break;
+        case VIEWPORT_VIZ_MATERIAL:
+            render_material_distribution(render, sim, vp_scale);
+            break;
+        case VIEWPORT_VIZ_OVERLAY:
+            render_field_channel_heatmap(render, sim, FIELD_CH_EZ, vmax, 1.0, &channel_na);
+            SDL_SetRenderDrawBlendMode(render->renderer, SDL_BLENDMODE_BLEND);
+            render_material_overlay(render,
+                                    sim,
+                                    vp_scale,
+                                    app.material_overlay_alpha);
+            SDL_SetRenderDrawBlendMode(render->renderer, SDL_BLENDMODE_NONE);
+            break;
+        default:
+            render_field_channel_heatmap(render, sim, FIELD_CH_EZ, vmax, 1.0, &channel_na);
+            break;
+    }
+
+    if (app.show_material_outlines) {
+        SDL_SetRenderDrawBlendMode(render->renderer, SDL_BLENDMODE_BLEND);
+        render_material_outlines(render, sim, vp_scale);
+        SDL_SetRenderDrawBlendMode(render->renderer, SDL_BLENDMODE_NONE);
+    }
+
+    if (vp.show_grid) {
+        SDL_Color grid_col = {40, 40, 50, 255};
+        int grid_step = compute_grid_step_from_scale(vp_scale);
+        render_grid_overlay(render, sim, grid_col, grid_step);
+    }
+    if (vp.show_sources) {
+        render_sources(render, sim->sources);
+    }
+    if (vp.show_vectors) {
+        render_viewport_vectors(render, sim, vp, vp_offset, vp_scale);
+    }
+}
+
+void render_viewport_texture(UiSession& ui) {
+    AppState& app = ui.app;
+    RenderContext* render = ui.render;
+    ui.viewport_texture = nullptr;
+    if (!app.viewport_valid) return;
+    int tex_w = (int)app.viewport_size.x;
+    int tex_h = (int)app.viewport_size.y;
+    if (tex_w < 1) tex_w = 1;
+    if (tex_h < 1) tex_h = 1;
+    if (!ui.field_texture || tex_w != ui.field_tex_w || tex_h != ui.field_tex_h) {
+        if (ui.field_texture) {
+            SDL_DestroyTexture(ui.field_texture);
+        }
+        ui.field_texture =
+            SDL_CreateTexture(render->renderer,
+                              SDL_PIXELFORMAT_RGBA8888,
+                              SDL_TEXTUREACCESS_TARGET,
+                              tex_w,
+                              tex_h);
+        ui.field_tex_w = tex_w;
+        ui.field_tex_h = tex_h;
+    }
+    ui.viewport_texture = ui.field_texture;
+    SDL_SetRenderTarget(render->renderer, ui.viewport_texture);
+    SDL_SetRenderDrawColor(render->renderer,
+                           ui.viewport_clear_color.r,
+                           ui.viewport_clear_color.g,
+                           ui.viewport_clear_color.b,
+                           ui.viewport_clear_color.a);
+    SDL_RenderClear(render->renderer);
+
+    for (int vp_idx = 0; vp_idx < 4; ++vp_idx) {
+        if (app.viewports[vp_idx].valid) render_viewport_pane(ui, app.viewports[vp_idx]);
+    }
+    render->offset_x = 0.0f;
+    render->offset_y = 0.0f;
+    SDL_RenderSetViewport(render->renderer, NULL);
+    SDL_SetRenderTarget(render->renderer, NULL);
 }

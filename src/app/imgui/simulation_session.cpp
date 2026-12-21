@@ -1,10 +1,17 @@
 #include "simulation_session.h"
 
+#include "sources_panel.h"
+#include "viewport.h"
+
 #include "analysis.h"
 #include "fdtd_core.h"
+#include "config_loader.h"
 
+#include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <string>
 
 SimulationState* clone_simulation_state(const SimulationState* src) {
     if (!src) return nullptr;
@@ -109,5 +116,150 @@ void sync_sim_to_wizard_config(SimulationState* sim, WizardState* wizard) {
         spec->freq = s.freq;
         spec->sigma2 = s.sigma2;
         /* Expr text is not round-tripped here; leave cfg.expr as-is. */
+    }
+}
+
+/* Resets every viewport to the default zoom and sizes the window to the grid. */
+static void fit_window_to_grid(UiSession& ui) {
+    for (int i = 0; i < 4; ++i) {
+        reset_view_transform(&ui.app.viewports[i], ui.render, ui.sim, &ui.scale, kDefaultViewportZoom);
+    }
+    ui.width = std::max(ui.sim->nx * ui.scale, kMinWindowWidth);
+    ui.height = std::max(ui.sim->ny * ui.scale, kMinWindowHeight);
+    SDL_SetWindowSize(ui.render->window, ui.width, ui.height);
+    ui.app.window_width = ui.width;
+    ui.app.window_height = ui.height;
+}
+
+void load_preset(UiSession& ui, const char* name) {
+    AppState& app = ui.app;
+    SimulationConfig cfg = SIM_CONFIG_DEFAULTS;
+    char errbuf[256];
+    std::string path = std::string("configs/") + name;
+    if (!config_loader_parse_file(path.c_str(), &cfg, errbuf, sizeof(errbuf))) {
+        ui_log_add(&app, "Failed to parse: %s", name);
+        return;
+    }
+    if (!rebootstrap_simulation(&cfg, &ui.bootstrap, &ui.sim, &ui.scope, ui.scale)) {
+        ui_log_add(&app, "Failed to load: %s", name);
+        return;
+    }
+    wizard_init_from_config(ui.wizard, &cfg);
+    fit_window_to_grid(ui);
+
+    // Reset visualization scaling
+    ui.vmax_smooth = ui.sim->step_Ez_absmax;
+    if (ui.vmax_smooth <= 0.0) ui.vmax_smooth = 1.0;
+    ui.scope_vmax = 1.0;
+    ui.auto_rescale = true;
+    ui.hold_color = false;
+    ui.hold_scope = false;
+
+    ui_log_add(&app, "Loaded: %s", name);
+}
+
+void save_configuration(UiSession& ui) {
+    AppState& app = ui.app;
+    WizardState& wizard = ui.wizard;
+    SimulationState* sim = ui.sim;
+    sync_sim_to_wizard_config(sim, &wizard);
+    const char* save_path = "configs/saved_config.json";
+    if (save_config_json(save_path, &wizard.cfg)) {
+        ui_log_add(&app, "Configuration saved: %s", save_path);
+    } else {
+        ui_log_add(&app, "Failed to save configuration");
+    }
+}
+
+void handle_rebootstrap_request(UiSession& ui) {
+    AppState& app = ui.app;
+    if (!app.request_rebootstrap) return;
+    const char* restart_msg =
+        (app.rebootstrap_message[0] != '\0') ? app.rebootstrap_message : "Rebooted simulation";
+    if (rebootstrap_simulation(&ui.wizard.cfg, &ui.bootstrap, &ui.sim, &ui.scope, ui.scale)) {
+        fit_window_to_grid(ui);
+        reapply_all_sources(ui.sim, &ui.wizard);
+        ui_log_add(&app, "%s", restart_msg);
+    } else {
+        ui_log_add(&app, "Failed to rebootstrap simulation");
+    }
+    app.request_rebootstrap = false;
+    app.rebootstrap_message[0] = '\0';
+}
+
+void step_simulation(UiSession& ui) {
+    SimulationState* sim = ui.sim;
+    if (ui.paused) return;
+    for (int s = 0; s < ui.steps_per_frame; ++s) {
+        fdtd_step(sim);
+        int px = sim->nx / 2;
+        int py = sim->ny / 2;
+        double probe_val = fdtd_get_Ez(sim, px, py);
+        scope_push(&ui.scope, probe_val);
+    }
+}
+
+void update_frame_timing(UiSession& ui) {
+    AppState& app = ui.app;
+    Uint64 now = SDL_GetPerformanceCounter();
+    double dt = (double)(now - ui.prev_counter) / (double)SDL_GetPerformanceFrequency();
+    ui.prev_counter = now;
+    double fps_inst = (dt > 0.0) ? (1.0 / dt) : 0.0;
+    if (ui.fps_avg == 0.0) ui.fps_avg = fps_inst;
+    else ui.fps_avg = 0.9 * ui.fps_avg + 0.1 * fps_inst;
+    if (app.hud_zoom_timer > 0.0f) {
+        app.hud_zoom_timer = std::max(0.0f, app.hud_zoom_timer - (float)dt);
+    }
+    if (app.hud_pan_timer > 0.0f) {
+        app.hud_pan_timer = std::max(0.0f, app.hud_pan_timer - (float)dt);
+    }
+}
+
+void update_display_scales(UiSession& ui) {
+    SimulationState* sim = ui.sim;
+    // Field amplitude (from last simulation step)
+    double field_absmax = sim->step_Ez_absmax;
+    if (field_absmax < 1e-12) field_absmax = 1e-12;
+
+    bool field_autop = ui.auto_rescale || ui.hold_scope;
+    if (!ui.hold_color && field_autop) {
+        // Smooth towards recent maximum
+        const double alpha = 0.1;
+        if (ui.vmax_smooth <= 0.0) {
+            ui.vmax_smooth = field_absmax;
+        } else {
+            ui.vmax_smooth = (1.0 - alpha) * ui.vmax_smooth + alpha * field_absmax;
+        }
+    } else if (ui.hold_color) {
+        // Only allow increases when holding color scale
+        if (field_absmax > ui.vmax_smooth) {
+            ui.vmax_smooth = field_absmax;
+        }
+    }
+
+    // Scope amplitude (use absolute max over buffer)
+    double scope_absmax = 0.0;
+    if (ui.scope.y && ui.scope.n > 0) {
+        bool first = true;
+        for (int i = 0; i < ui.scope.n; ++i) {
+            double v = std::fabs(ui.scope.y[i]);
+            if (first || v > scope_absmax) {
+                scope_absmax = v;
+                first = false;
+            }
+        }
+    }
+
+    bool scope_autop = ui.auto_rescale || ui.hold_color;
+    if (!ui.hold_scope && scope_autop && scope_absmax > 0.0) {
+        const double alpha_scope = 0.1;
+        if (ui.scope_vmax <= 0.0) {
+            ui.scope_vmax = scope_absmax;
+        } else {
+            ui.scope_vmax =
+                (1.0 - alpha_scope) * ui.scope_vmax + alpha_scope * scope_absmax;
+        }
+    } else if (ui.hold_scope && scope_absmax > ui.scope_vmax) {
+        ui.scope_vmax = scope_absmax;
     }
 }

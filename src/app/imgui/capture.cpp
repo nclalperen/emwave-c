@@ -3,7 +3,9 @@
 #include "png_writer.h"
 
 #include <cmath>
+#include <cstdio>
 #include <cstring>
+#include <ctime>
 #include <filesystem>
 
 static SDL_Surface* capture_screen_surface(SDL_Renderer* renderer, int* out_w, int* out_h) {
@@ -75,4 +77,22 @@ bool save_surface_png(const std::filesystem::path& path, SDL_Surface* surf) {
                             conv->pitch);
     SDL_FreeSurface(conv);
     return ok == 1;
+}
+
+std::filesystem::path make_snapshot_path(const char* prefix) {
+    std::filesystem::create_directories("recordings");
+    time_t now = time(nullptr);
+    struct tm* tm_info = localtime(&now);
+    char fname[128];
+    std::snprintf(fname,
+                  sizeof(fname),
+                  "%s_%04d%02d%02d_%02d%02d%02d.png",
+                  prefix,
+                  tm_info->tm_year + 1900,
+                  tm_info->tm_mon + 1,
+                  tm_info->tm_mday,
+                  tm_info->tm_hour,
+                  tm_info->tm_min,
+                  tm_info->tm_sec);
+    return std::filesystem::path("recordings") / fname;
 }

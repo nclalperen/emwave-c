@@ -1,5 +1,6 @@
 #include "layout_theme.h"
 
+#include "ui_render.h"
 #include "imgui_internal.h"
 
 #include <algorithm>
@@ -247,7 +248,7 @@ static void apply_accent_to_style(ImGuiStyle& style, const ImVec4& accent) {
     style.Colors[ImGuiCol_TabActive] = active;
 }
 
-void apply_theme(ThemePreset preset, const ImVec4& accent) {
+static void apply_theme(ThemePreset preset, const ImVec4& accent) {
     ImGuiStyle& style = ImGui::GetStyle();
     ImGui::StyleColorsDark();
 
@@ -320,7 +321,7 @@ void apply_theme(ThemePreset preset, const ImVec4& accent) {
     apply_accent_to_style(style, accent);
 }
 
-SDL_Color theme_viewport_clear_color(ThemePreset preset) {
+static SDL_Color theme_viewport_clear_color(ThemePreset preset) {
     SDL_Color color;
     switch (preset) {
         case THEME_PRESET_LIGHT:
@@ -339,3 +340,11 @@ SDL_Color theme_viewport_clear_color(ThemePreset preset) {
 }
 
 const char* const kColormapNames[kColormapCount] = {"Classic", "Viridis", "Plasma"};
+
+void refresh_theme(UiSession& ui) {
+    apply_theme(ui.current_theme, ui.app.accent_color);
+    ui.viewport_clear_color = theme_viewport_clear_color(ui.current_theme);
+    ThemeMode render_theme = (ui.current_theme == THEME_PRESET_LIGHT) ? THEME_LIGHT : THEME_DARK;
+    ui_render_set_theme(render_theme, ui.current_accent);
+    ui.app.theme_preset = (int)ui.current_theme;
+}

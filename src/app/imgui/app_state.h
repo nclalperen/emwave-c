@@ -330,7 +330,85 @@ struct WizardState {
     bool advanced;
 };
 
+enum LayoutPreset {
+    LAYOUT_BEGINNER = 0,
+    LAYOUT_POWER_USER = 1,
+    LAYOUT_ANALYSIS = 2,
+    LAYOUT_CANVAS_FIRST = 3
+};
+
+// Theme and visual styling helpers -----------------------------------------
+
+enum ThemePreset {
+    THEME_PRESET_DARK_PRO = 0,
+    THEME_PRESET_BLENDER = 1,
+    THEME_PRESET_LIGHT = 2,
+    THEME_PRESET_HIGH_CONTRAST = 3
+};
+
+/* Everything the main loop and the panels share: the running simulation, the
+   renderer, the UI state and the per-session tool settings. */
+struct UiSession {
+    SimulationBootstrap bootstrap;
+    SimulationState* sim = nullptr;
+    RenderContext* render = nullptr;
+    WizardState wizard;
+    AppState app = {};
+    Scope scope = {};
+
+    int scale = 0;
+    int width = 0;
+    int height = 0;
+    bool running = true;
+    bool paused = false;
+    int steps_per_frame = 5;      // Speed control
+
+    // Tools
+    bool paint_mode = false;
+    int paint_material_id = -1;   // Material ID for painting (-1 legacy)
+    int paint_material_type = 0;  // Legacy: 0=PEC, 1=PMC, 2=dielectric
+    double paint_epsilon = 4.0;   // Legacy dielectric epsilon
+    int paint_brush_size = 3;     // Radius in grid cells
+    bool show_help_overlay = false;
+    bool dragging_source = false;
+    int dragged_source_idx = -1;
+    bool shift_right_panning = false;
+    int panning_viewport_idx = -1;
+
+    // Layout and theme
+    LayoutPreset current_layout = LAYOUT_POWER_USER;
+    bool layout_dirty = false;
+    bool layout_initialized = false;
+    bool has_saved_layout = false;
+    ThemePreset current_theme = THEME_PRESET_DARK_PRO;
+    int current_colormap = 0;     // 0=Classic, 1=Viridis, 2=Plasma
+    int current_accent = 0;       // 0-5 accent palette index
+    SDL_Color viewport_clear_color = {};
+    ViewportLayout last_layout = VIEWPORT_SINGLE;
+
+    // Colour and scope scaling
+    bool auto_rescale = true;
+    bool hold_color = false;
+    bool hold_scope = false;
+    double vmax_smooth = 1.0;
+    double scope_vmax = 1.0;
+
+    // Frame timing
+    double fps_avg = 0.0;
+    Uint64 prev_counter = 0;
+
+    // The field is drawn into this texture and shown as an ImGui image
+    SDL_Texture* viewport_texture = nullptr;
+    SDL_Texture* field_texture = nullptr;
+    int field_tex_w = 0;
+    int field_tex_h = 0;
+};
+
+constexpr int kMinWindowWidth = 1280;
+constexpr int kMinWindowHeight = 720;
+
 void wizard_init_from_config(WizardState& w, const SimulationConfig* cfg);
 void ui_log_add(AppState* app, const char* fmt, ...);
+void app_state_init(AppState& app);
 
 #endif

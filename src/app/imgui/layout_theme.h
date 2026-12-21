@@ -19,22 +19,6 @@ enum ToolbarIcon {
     ICON_HELP
 };
 
-enum LayoutPreset {
-    LAYOUT_BEGINNER = 0,
-    LAYOUT_POWER_USER = 1,
-    LAYOUT_ANALYSIS = 2,
-    LAYOUT_CANVAS_FIRST = 3
-};
-
-// Theme and visual styling helpers -----------------------------------------
-
-enum ThemePreset {
-    THEME_PRESET_DARK_PRO = 0,
-    THEME_PRESET_BLENDER = 1,
-    THEME_PRESET_LIGHT = 2,
-    THEME_PRESET_HIGH_CONTRAST = 3
-};
-
 constexpr int kColormapCount = 3;
 
 extern const char* const kToolbarWindowName;
@@ -46,7 +30,7 @@ void draw_toolbar_icon(ImDrawList* dl, ImVec2 pos, ImVec2 size, ToolbarIcon icon
 void apply_layout_preset(ImGuiID dockspace_id, LayoutPreset preset);
 const char* theme_preset_name(ThemePreset preset);
 ImVec4 accent_from_palette(int accent_id);
-void apply_theme(ThemePreset preset, const ImVec4& accent);
-SDL_Color theme_viewport_clear_color(ThemePreset preset);
+/* Re-applies the current theme and accent to ImGui and the SDL renderer. */
+void refresh_theme(UiSession& ui);
 
 #endif

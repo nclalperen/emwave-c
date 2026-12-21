@@ -113,6 +113,7 @@ if (EMWAVE_UI_AVAILABLE)
         src/app/imgui/capture.cpp
         src/app/imgui/composer.cpp
         src/app/imgui/composer_export.cpp
+        src/app/imgui/composer_headless.cpp
         src/app/imgui/composer_render.cpp
         src/app/imgui/layout_theme.cpp
         src/app/imgui/materials_panel.cpp

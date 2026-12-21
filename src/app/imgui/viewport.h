@@ -31,16 +31,16 @@ void reset_view_transform(ViewportInstance* vp,
                           const SimulationState* sim,
                           int* scale,
                           float default_zoom);
-void render_grid_overlay(RenderContext* render, const SimulationState* sim, SDL_Color color, int grid_step);
-void render_material_distribution(RenderContext* render,
-                                  const SimulationState* sim,
-                                  int scale);
-void render_material_overlay(RenderContext* render,
-                             const SimulationState* sim,
-                             int scale,
-                             float alpha);
 void render_material_outlines(RenderContext* render,
                               const SimulationState* sim,
                               int scale);
+ViewportInstance* ensure_active_viewport(AppState* app);
+bool over_viewport_toolbar(const AppState& app, int mx, int my);
+void sync_zoom_from(AppState* app, const ViewportInstance& vp);
+void sync_pan_from(AppState* app, const ViewportInstance& vp);
+void show_zoom_hud(AppState* app, float zoom);
+void show_pan_hud(AppState* app, const ViewportInstance& vp);
+void update_split_layout(UiSession& ui);
+void render_viewport_texture(UiSession& ui);
 
 #endif
