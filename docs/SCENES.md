@@ -66,6 +66,25 @@ This scene is not usable and is kept only for reference. A coplanar waveguide ca
 be represented by a 2D solver with Ez out of the plane, and the source of this scene
 sits inside a metal block, so nothing radiates. A sweep of it stops with an error.
 
+## How fine a grid
+
+Count the cells per wavelength in the densest material at the highest frequency:
+c / (f · √epsr) divided by the cell size. This is the largest error in |S11| or
+|S21| between 8.2 and 12.4 GHz for an 11.43 mm dielectric block in a WR-90
+waveguide, compared with the exact solution:
+
+| Cells across the waveguide | epsr = 2.5 | epsr = 4 | epsr = 9 |
+| --- | --- | --- | --- |
+| 10 | 0.067 (6.7 cells per wavelength) | 0.180 (5.3) | 0.745 (3.5) |
+| 20 | 0.016 (13) | 0.026 (11) | 0.208 (7.1) |
+| 40 | 0.004 (27) | 0.006 (21) | 0.051 (14) |
+| 80 | 0.001 (53) | 0.001 (42) | 0.013 (28) |
+
+Use at least 20 cells per wavelength for errors of about 0.01, and more for a dense
+material or a sharp resonance. Halving the cell size cuts the error to about a
+quarter. Thin or narrow metal parts need cells small enough to draw them, whatever
+the wavelength is.
+
 ## Making your own
 
 Copy a scene and change the grid, material rectangles, source, ports and sweep
