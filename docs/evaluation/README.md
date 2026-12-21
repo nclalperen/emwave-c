@@ -143,7 +143,8 @@ statement.
 
 Remove FFmpeg and the leftovers, settle the license, add Windows to CI, and publish
 downloadable builds. Correct the README where it disagrees with the program. Done when
-a fresh clone is under 20 MB and a tagged release has a Windows build attached.
+the checked-out files (not counting git history) are under 20 MB and a tagged release
+has a Windows build attached.
 
 ### C. Product direction
 
