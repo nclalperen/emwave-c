@@ -41,3 +41,9 @@ target_compile_definitions(scene_tests PRIVATE
   CONFIGS_DIR="${CMAKE_SOURCE_DIR}/configs")
 set_tests_properties(scene_tests PROPERTIES
   WORKING_DIRECTORY "${EMWAVE_TEST_TMP_DIR}/scene_tests")
+
+# The solver uses every core. Two of these at once would slow each other down many
+# times over, so `ctest -j` runs them one by one.
+set_tests_properties(cli_sweep_stdout_is_csv cli_sweep_refuses_unusable_scene
+  cli_sweep_refuses_unstable_scene cli_profile_tests sparameter_tests scene_tests
+  PROPERTIES RUN_SERIAL TRUE)
