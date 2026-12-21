@@ -96,7 +96,7 @@ CLI flags always win over values in the JSON scene.
 | --- | --- |
 | `Space` / `R` / `C` | Pause · reset · clear fields |
 | Mouse | Place and drag sources; paint materials in paint modes |
-| `F` | Cycle source type (CW → Gaussian → Ricker) |
+| `T` | Cycle source type (CW → Gaussian → Ricker) |
 | `M` / `I` | Paint mode · paint material |
 | `Y` | Toggle Mur / CPML boundaries |
 | `S` | Toggle S-parameter ports |
