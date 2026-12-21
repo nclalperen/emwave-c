@@ -57,8 +57,8 @@ computed with HFSS:
 
 - The report does not say whether L runs between the faces or the centres of the
   irises. The scene uses the faces. With centres the passband would come out at
-  5.44-9.20 GHz, which does not fit the published curve.
-- On a grid twice as fine, the passband is 5.36-9.04 GHz, and |S11| from 5.6 to
+  5.42-9.20 GHz, which does not fit the published curve.
+- On a grid twice as fine, the passband is 5.36-9.05 GHz, and |S11| from 5.6 to
   9.0 GHz is within 0.021 of the published values. At 5.4 GHz it is 0.13 lower: the
   edge is steep there, and it moves by about 0.03 GHz between the two grids.
 - The run takes about 23,000 steps, because the fields ring for a long time at the
