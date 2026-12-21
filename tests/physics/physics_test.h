@@ -23,6 +23,20 @@ static inline double to_db(double ratio) {
     return 20.0 * log10(ratio);
 }
 
+/* One bin of a Fourier transform (Visual Studio has no C99 complex numbers). */
+typedef struct {
+    double re, im;
+} Phasor;
+
+static inline void phasor_add(Phasor* p, double value, double phase) {
+    p->re += value * cos(phase);
+    p->im -= value * sin(phase);
+}
+
+static inline double phasor_abs(Phasor p) {
+    return sqrt(p.re * p.re + p.im * p.im);
+}
+
 /* An empty vacuum grid with one active Ez source and the default CPML. */
 static inline SimulationState* make_sim(int nx, int ny, double dx, double dy) {
     SimulationConfig cfg = SIM_CONFIG_DEFAULTS;
