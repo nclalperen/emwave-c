@@ -22,3 +22,12 @@ frame_*.bmp
 
 # archives
 *.zip
+
+# files the apps and scripts write next to themselves
+/probe*.txt
+/probe_fft.csv
+/scope_fft.csv
+/ports_sparams.txt
+/measurements.csv
+/sweep_s21.csv
+/validation_log.txt
