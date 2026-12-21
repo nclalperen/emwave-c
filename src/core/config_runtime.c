@@ -181,26 +181,27 @@ int config_validate(const SimulationConfig* cfg, char* errbuf, size_t errbuf_len
     return 1;
 }
 
+/* Goes to stderr: stdout is reserved for results. */
 void config_print_summary(const SimulationConfig* cfg) {
     if (!cfg) return;
-    printf("Grid: %dx%d (%.2fm x %.2fm) CFL=%.2f\n",
+    fprintf(stderr, "Grid: %dx%d (%.2fm x %.2fm) CFL=%.2f\n",
            cfg->nx, cfg->ny, cfg->lx, cfg->ly, cfg->cfl_safety);
-    printf("Sweep: %d pts, %.3e Hz to %.3e Hz, %d steps/pt\n",
+    fprintf(stderr, "Sweep: %d pts, %.3e Hz to %.3e Hz, %d steps/pt\n",
            cfg->sweep_points, cfg->sweep_start_hz, cfg->sweep_stop_hz,
            cfg->sweep_steps_per_point);
     const char* mode = (cfg->run_mode == SIM_RUN_MODE_SWEEP) ? "sweep" : "fixed";
     if (cfg->run_mode == SIM_RUN_MODE_FIXED_STEPS) {
-        printf("Run mode: %s (%d steps)\n", mode, cfg->run_steps);
+        fprintf(stderr, "Run mode: %s (%d steps)\n", mode, cfg->run_steps);
     } else {
-        printf("Run mode: %s (%d steps/pt)\n", mode, cfg->sweep_steps_per_point);
+        fprintf(stderr, "Run mode: %s (%d steps/pt)\n", mode, cfg->sweep_steps_per_point);
     }
     const char* bmode = (cfg->boundary_mode == SIM_BOUNDARY_MUR) ? "Mur" : "CPML";
-    printf("Boundary: %s\n", bmode);
+    fprintf(stderr, "Boundary: %s\n", bmode);
     if (cfg->enable_probe_log && cfg->probe_log_path[0]) {
-        printf("Probe logging: enabled -> %s\n", cfg->probe_log_path);
+        fprintf(stderr, "Probe logging: enabled -> %s\n", cfg->probe_log_path);
     } else {
-        printf("Probe logging: disabled\n");
+        fprintf(stderr, "Probe logging: disabled\n");
     }
-    printf("Materials: %d rectangles, Sources: %d, Ports: %d\n",
+    fprintf(stderr, "Materials: %d rectangles, Sources: %d, Ports: %d\n",
            cfg->material_rect_count, cfg->source_count, cfg->port_count);
 }
