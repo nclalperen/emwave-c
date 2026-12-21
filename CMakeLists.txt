@@ -140,7 +140,13 @@ target_include_directories(render_layout_test PRIVATE "${CMAKE_CURRENT_SOURCE_DI
 
 # Link OpenMP if available
 if(OpenMP_C_FOUND)
-    target_link_libraries(emwave_core PUBLIC OpenMP::OpenMP_C)
+    if(MSVC)
+        # PUBLIC, so that every program uses the same OpenMP runtime as the solver.
+        # With two runtimes in one program, each solver thread sees thread 0 of 1.
+        target_compile_options(emwave_core PUBLIC /openmp:llvm)
+    else()
+        target_link_libraries(emwave_core PUBLIC OpenMP::OpenMP_C)
+    endif()
     message(STATUS "OpenMP found - parallel processing enabled")
 else()
     message(STATUS "OpenMP not found - sequential processing only")
@@ -174,13 +180,9 @@ if (MSVC)
     target_compile_definitions(emwave PRIVATE _CRT_SECURE_NO_WARNINGS)
   endif()
   target_compile_definitions(emwave_cli PRIVATE _CRT_SECURE_NO_WARNINGS)
-  # Disable OpenMP collapse warnings and use experimental LLVM OpenMP for better support
+  # Disable OpenMP collapse warnings
   if(OpenMP_C_FOUND)
-    target_compile_options(emwave_core PRIVATE /wd4849 /openmp:llvm)
-    if (TARGET emwave)
-      target_compile_options(emwave PRIVATE /wd4849 /openmp:llvm)
-    endif()
-    target_compile_options(emwave_cli PRIVATE /wd4849 /openmp:llvm)
+    target_compile_options(emwave_core PRIVATE /wd4849)
   endif()
 else()
   target_compile_options(emwave_core PRIVATE -Wall -Wextra -Wno-unused-parameter)
