@@ -61,14 +61,8 @@ computed with HFSS:
 - On a grid twice as fine, the passband is 5.36-9.04 GHz, and |S11| from 5.6 to
   9.0 GHz is within 0.021 of the published values. At 5.4 GHz it is 0.13 lower: the
   edge is steep there, and it moves by about 0.03 GHz between the two grids.
-- The run takes about 30,000 steps, because the fields ring for a long time at the
+- The run takes about 23,000 steps, because the fields ring for a long time at the
   lower edge of the passband.
-
-## CPW filter (`configs/cpw_filter.json`)
-
-This scene is not usable and is kept only for reference. A coplanar waveguide cannot
-be represented by a 2D solver with Ez out of the plane, and the source of this scene
-sits inside a metal block, so nothing radiates. A sweep of it stops with an error.
 
 ## How fine a grid
 
