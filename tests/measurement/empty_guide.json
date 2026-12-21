@@ -1,0 +1,15 @@
+{
+  "simulation": {
+    "nx": 400, "ny": 80, "lx": 0.2286, "ly": 0.04572,
+    "sweep_points": 3, "sweep_start_hz": 8.2e9, "sweep_stop_hz": 12.4e9
+  },
+  "materials": [
+    { "type": "pec", "x0": 0.0, "x1": 1.0, "y0": 0.0, "y1": 0.245 },
+    { "type": "pec", "x0": 0.0, "x1": 1.0, "y0": 0.7425, "y1": 1.0 }
+  ],
+  "sources": [ { "type": "gaussian", "x": 0.05, "y": 0.495, "freq": 10.0e9 } ],
+  "ports": [
+    { "x": 0.151, "y0": 0.3, "y1": 0.7 },
+    { "x": 0.853, "y0": 0.3, "y1": 0.7 }
+  ]
+}
