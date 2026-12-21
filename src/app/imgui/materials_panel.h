@@ -35,5 +35,7 @@ void draw_blocks_panel(WizardState& wizard,
                        SimulationBootstrap* bootstrap,
                        SimulationState* sim,
                        AppState* app);
+/* New Block modal, opened after dragging a block. */
+void draw_new_block_modal(UiSession& ui);
 
 #endif

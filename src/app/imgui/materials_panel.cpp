@@ -6,6 +6,7 @@
 #include "core/material_library.h"
 #include "imgui_internal.h"
 
+#include <algorithm>
 #include <cctype>
 #include <cmath>
 #include <cstdio>
@@ -658,4 +659,93 @@ void draw_blocks_panel(WizardState& wizard,
         }
     }
     ImGui::Unindent();
+}
+
+void draw_new_block_modal(UiSession& ui) {
+    AppState& app = ui.app;
+    WizardState& wizard = ui.wizard;
+    SimulationState* sim = ui.sim;
+    if (app.new_block_request_open) {
+        ImGui::OpenPopup("New Block");
+        app.new_block_modal_open = true;
+        app.new_block_request_open = false;
+    }
+    bool new_block_popup_open = ImGui::IsPopupOpen("New Block", ImGuiPopupFlags_AnyPopupId);
+    if (new_block_popup_open) {
+        ImGui::SetNextWindowSize(ImVec2(420.0f, 0.0f), ImGuiCond_FirstUseEver);
+    }
+    bool block_popup_flag = true;
+    if (ImGui::BeginPopupModal("New Block",
+                               &block_popup_flag,
+                               ImGuiWindowFlags_AlwaysAutoResize |
+                               ImGuiWindowFlags_NoSavedSettings)) {
+        float x0 = std::min(app.new_block_x0, app.new_block_x1);
+        float x1 = std::max(app.new_block_x0, app.new_block_x1);
+        float y0 = std::min(app.new_block_y0, app.new_block_y1);
+        float y1 = std::max(app.new_block_y0, app.new_block_y1);
+        ImGui::Text("Bounds (norm): x=%.3f..%.3f  y=%.3f..%.3f", x0, x1, y0, y1);
+        ImGui::Separator();
+        const char* block_types[] = {"Dielectric", "PEC", "PMC"};
+        int type_idx = app.new_block_tag;
+        if (type_idx < 0 || type_idx > 2) type_idx = 0;
+        if (ImGui::Combo("Type", &type_idx, block_types, IM_ARRAYSIZE(block_types))) {
+            app.new_block_tag = type_idx;
+        }
+        if (app.new_block_tag == 0) {
+            ImGui::InputFloat("Epsr", &app.new_block_epsr, 0.1f, 1.0f, "%.3f");
+            if (app.new_block_epsr < 1.0f) app.new_block_epsr = 1.0f;
+            ImGui::InputFloat("Sigma", &app.new_block_sigma, 0.0f, 0.1f, "%.4g");
+            if (app.new_block_sigma < 0.0f) app.new_block_sigma = 0.0f;
+        } else {
+            ImGui::TextDisabled("Conductors ignore epsr/sigma inputs.");
+        }
+        ImGui::Separator();
+        bool add_block = false;
+        bool cancel_block = false;
+        if (ImGui::Button("Add", ImVec2(120.0f, 0.0f))) add_block = true;
+        ImGui::SameLine();
+        if (ImGui::Button("Cancel", ImVec2(120.0f, 0.0f))) cancel_block = true;
+
+        if (add_block) {
+            if (wizard.cfg.material_rect_count < CONFIG_MAX_MATERIAL_RECTS) {
+                int idx = wizard.cfg.material_rect_count;
+                MaterialRectSpec& r = wizard.cfg.material_rects[idx];
+                r.x0 = x0;
+                r.y0 = y0;
+                r.x1 = x1;
+                r.y1 = y1;
+                if (app.new_block_tag == 1) {
+                    r.tag = 1; // PEC
+                    r.epsr = 1.0;
+                    r.sigma = 1e7;
+                } else if (app.new_block_tag == 2) {
+                    r.tag = 2; // PMC
+                    r.epsr = 1.0;
+                    r.sigma = 0.0;
+                } else {
+                    r.tag = 0;
+                    r.epsr = app.new_block_epsr;
+                    r.sigma = app.new_block_sigma;
+                }
+                wizard.cfg.material_rect_count = idx + 1;
+                apply_wizard_materials_to_sim(wizard, &ui.bootstrap, sim);
+                app.selected_block = idx;
+                ui_log_add(&app, "Added block #%d", idx);
+            } else {
+                ui_log_add(&app, "Max blocks reached (%d)", CONFIG_MAX_MATERIAL_RECTS);
+            }
+            app.new_block_modal_open = false;
+            ImGui::CloseCurrentPopup();
+        }
+        if (cancel_block) {
+            app.new_block_modal_open = false;
+            ImGui::CloseCurrentPopup();
+        }
+        if (ImGui::IsPopupOpen("New Block", ImGuiPopupFlags_AnyPopupId)) {
+            ImGui::EndPopup();
+        }
+    }
+    if ((!block_popup_flag || !new_block_popup_open) && app.new_block_modal_open) {
+        app.new_block_modal_open = false;
+    }
 }

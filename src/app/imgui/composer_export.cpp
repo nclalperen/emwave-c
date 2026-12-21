@@ -605,3 +605,43 @@ static void log_ffmpeg_attempt(const char* cmd, int rc) {
     f << "rc=" << rc << "\n";
     f << "cmd:\n" << cmd << "\n";
 }
+
+void process_composer_requests(UiSession& ui) {
+    AppState& app = ui.app;
+    SimulationState* sim = ui.sim;
+    RenderContext* render = ui.render;
+    if (app.composer_request_animation) {
+        bool ok = export_composer_animation(&app, render, sim, &ui.scope, app.composer_request_page, false);
+        if (!ok) {
+            std::snprintf(app.composer_status,
+                          sizeof(app.composer_status),
+                          "Animation export failed (page %d)",
+                          app.composer_request_page + 1);
+            ui_log_add(&app, "Composer animation export failed for page %d", app.composer_request_page + 1);
+        }
+        app.composer_request_animation = false;
+    } else if (app.composer_request_export) {
+        bool ok = export_composer_page(&app, render, sim, &ui.scope, app.composer_request_page);
+        if (!ok) {
+            std::snprintf(app.composer_status,
+                          sizeof(app.composer_status),
+                          "Export failed (page %d)",
+                          app.composer_request_page + 1);
+            ui_log_add(&app, "Composer export failed for page %d", app.composer_request_page + 1);
+        }
+        app.composer_request_export = false;
+    }
+    if (app.composer_request_export_all) {
+        for (int pi = 0; pi < (int)app.composer_pages.size(); ++pi) {
+            bool ok = export_composer_page(&app, render, sim, &ui.scope, pi);
+            if (!ok) {
+                ui_log_add(&app, "Composer export failed for page %d", pi + 1);
+            }
+        }
+        std::snprintf(app.composer_status,
+                      sizeof(app.composer_status),
+                      "Exported all pages (%zu)",
+                      app.composer_pages.size());
+        app.composer_request_export_all = false;
+    }
+}

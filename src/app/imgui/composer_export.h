@@ -16,5 +16,7 @@ bool export_composer_animation(AppState* app,
                                int page_idx,
                                bool preview_only);
 bool has_ffmpeg();
+/* Runs exports the composer window asked for. */
+void process_composer_requests(UiSession& ui);
 
 #endif
