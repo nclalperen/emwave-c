@@ -115,11 +115,14 @@ if (EMWAVE_UI_AVAILABLE)
         src/app/imgui/composer_export.cpp
         src/app/imgui/composer_headless.cpp
         src/app/imgui/composer_render.cpp
+        src/app/imgui/help_overlay.cpp
         src/app/imgui/input_keyboard.cpp
         src/app/imgui/input_mouse.cpp
         src/app/imgui/layout_theme.cpp
+        src/app/imgui/main_window.cpp
         src/app/imgui/materials_panel.cpp
         src/app/imgui/measurements.cpp
+        src/app/imgui/menu_bar.cpp
         src/app/imgui/panels.cpp
         src/app/imgui/png_writer.cpp
         src/app/imgui/scope_panel.cpp

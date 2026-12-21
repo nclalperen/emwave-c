@@ -5,12 +5,6 @@
 #include "app_state.h"
 
 SimulationState* clone_simulation_state(const SimulationState* src);
-bool rebootstrap_simulation(const SimulationConfig* cfg,
-                            SimulationBootstrap* bootstrap,
-                            SimulationState** sim_out,
-                            Scope* scope,
-                            int scale);
-void sync_sim_to_wizard_config(SimulationState* sim, WizardState* wizard);
 /* Loads configs/<name> and restarts the simulation with it. */
 void load_preset(UiSession& ui, const char* name);
 void save_configuration(UiSession& ui);

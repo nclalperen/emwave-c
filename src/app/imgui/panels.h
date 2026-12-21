@@ -9,5 +9,6 @@ void draw_grid_panel(WizardState* wizard, AppState* app);
 void draw_run_settings_panel(WizardState* wizard, AppState* app);
 void draw_probes_panel(const SimulationState* sim);
 void draw_log_panel(AppState* app);
+void draw_run_controls_panel(UiSession& ui);
 
 #endif

@@ -1,0 +1,9 @@
+// Main menu bar.
+#ifndef EMWAVE_IMGUI_MENU_BAR_H
+#define EMWAVE_IMGUI_MENU_BAR_H
+
+#include "app_state.h"
+
+void draw_menu_bar(UiSession& ui);
+
+#endif

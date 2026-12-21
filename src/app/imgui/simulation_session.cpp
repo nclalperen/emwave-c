@@ -65,11 +65,11 @@ SimulationState* clone_simulation_state(const SimulationState* src) {
     return dst;
 }
 
-bool rebootstrap_simulation(const SimulationConfig* cfg,
-                            SimulationBootstrap* bootstrap,
-                            SimulationState** sim_out,
-                            Scope* scope,
-                            int scale) {
+static bool rebootstrap_simulation(const SimulationConfig* cfg,
+                                   SimulationBootstrap* bootstrap,
+                                   SimulationState** sim_out,
+                                   Scope* scope,
+                                   int scale) {
     if (!cfg || !bootstrap || !sim_out || !scope) return false;
 
     simulation_bootstrap_shutdown(bootstrap);
@@ -92,7 +92,7 @@ bool rebootstrap_simulation(const SimulationConfig* cfg,
     return true;
 }
 
-void sync_sim_to_wizard_config(SimulationState* sim, WizardState* wizard) {
+static void sync_sim_to_wizard_config(SimulationState* sim, WizardState* wizard) {
     if (!sim || !wizard) return;
 
     int nx = sim->nx;

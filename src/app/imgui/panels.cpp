@@ -1,5 +1,10 @@
 #include "panels.h"
 
+#include "fdtd_core.h"
+#include "sources.h"
+#include "core/material_library.h"
+#include "imgui_internal.h"
+
 #include <cstdio>
 
 /* Scene overview panel ---------------------------------------------------- */
@@ -179,4 +184,127 @@ void draw_log_panel(AppState* app) {
         ImGui::TextUnformatted(app->log_lines[i]);
     }
     ImGui::End();
+}
+
+void draw_run_controls_panel(UiSession& ui) {
+    AppState& app = ui.app;
+    SimulationState* sim = ui.sim;
+    ImGui::SetNextItemOpen(false, ImGuiCond_Once);
+    if (!ImGui::CollapsingHeader("Simulation Controls")) return;
+    float right_w = ImGui::GetContentRegionAvail().x;
+    ImVec2 button_size(ImMax(0.0f, right_w * 0.45f), 0.0f);
+    if (ImGui::Button(ui.paused ? "Resume" : "Pause", button_size)) {
+        ui.paused = !ui.paused;
+    }
+    ImGui::SameLine();
+    ImGui::Text("Space");
+
+    ImGui::Separator();
+
+    ImGui::TextUnformatted("Frequency");
+    ImGui::Indent();
+    float freq_ghz = (float)(sim->freq * 1e-9);
+    if (ImGui::SliderFloat("GHz", &freq_ghz, 0.001f, 5.0f, "%.3f", ImGuiSliderFlags_Logarithmic)) {
+        double new_freq = (double)freq_ghz * 1e9;
+        if (new_freq > 0.0) {
+            fdtd_update_grid_for_freq(sim, new_freq);
+            double current_time = (double)sim->timestep * sim->dt;
+            sources_set_freq(sim->sources, new_freq, current_time);
+        }
+    }
+    if (ImGui::IsItemHovered()) {
+        ImGui::SetTooltip("Adjust simulation frequency (1 MHz - 5 GHz)");
+    }
+    ImGui::Unindent();
+
+    ImGui::Separator();
+
+    ImGui::TextUnformatted("Speed");
+    ImGui::Indent();
+    if (ImGui::SliderInt("steps/frame", &ui.steps_per_frame, 1, 50)) {
+    }
+    if (ImGui::IsItemHovered()) {
+        ImGui::SetTooltip("Number of simulation steps per rendered frame");
+    }
+    ImGui::Unindent();
+
+    ImGui::Separator();
+    ImGui::TextUnformatted("Paint Mode");
+    ImGui::Indent();
+    ImGui::Text("Active: %s (M/U)", ui.paint_mode ? "YES" : "NO");
+    if (ui.paint_mode) {
+        if (ui.paint_material_id >= 0) {
+            const Material* mat = material_library_get_by_id(ui.paint_material_id);
+            if (mat) {
+                ImVec4 color = ImVec4(mat->color_r / 255.0f,
+                                      mat->color_g / 255.0f,
+                                      mat->color_b / 255.0f,
+                                      1.0f);
+                ImGui::PushStyleColor(ImGuiCol_Text, color);
+                ImGui::Text("Material: %s", mat->name);
+                ImGui::PopStyleColor();
+                if (mat->type == MAT_TYPE_PEC) {
+                    ImGui::TextDisabled("(Perfect conductor)");
+                } else if (mat->type == MAT_TYPE_PMC) {
+                    ImGui::TextDisabled("(Magnetic conductor)");
+                } else {
+                    ImGui::Text("eps_r = %.2f", mat->epsilon_r);
+                    if (mat->tan_delta > 0.0) {
+                        ImGui::Text("tan(delta) = %.4f", mat->tan_delta);
+                    }
+                }
+            }
+        } else {
+            const char* type_label = (ui.paint_material_type == 0)
+                                         ? "PEC"
+                                         : (ui.paint_material_type == 1) ? "PMC"
+                                                                       : "Dielectric";
+            ImGui::Text("Type: %s", type_label);
+            if (ui.paint_material_type == 2) {
+                ImGui::Text("eps_r = %.2f", ui.paint_epsilon);
+            }
+        }
+        ImGui::Text("Brush radius: %d", ui.paint_brush_size);
+    }
+    ImGui::Unindent();
+
+    ImGui::Separator();
+
+    ImGui::TextUnformatted("Status");
+    ImGui::Indent();
+    ImGui::Text("Step: %d", sim->timestep);
+    ImGui::Text("FPS: %.1f", ui.fps_avg);
+    ImGui::Unindent();
+
+    if (ImGui::TreeNode("Grid Info")) {
+        ImGui::Text("Size: %d x %d", sim->nx, sim->ny);
+        ImGui::Text("Domain: %.3f x %.3f m", sim->lx, sim->ly);
+        ImGui::Text("dt: %.3e s", sim->dt);
+        ImGui::Text("freq: %.3f GHz", sim->freq * 1e-9);
+        ImGui::TreePop();
+    }
+
+    ImGui::Separator();
+    ImGui::TextUnformatted("Visualization Scale");
+    ImGui::Indent();
+    const char* mode_str = "Manual (L)";
+    if (ui.auto_rescale && !ui.hold_color && !ui.hold_scope) {
+        mode_str = "Auto (A)";
+    } else if (ui.hold_color) {
+        mode_str = "Hold Color (H)";
+    } else if (ui.hold_scope) {
+        mode_str = "Hold Scope (J)";
+    }
+    ImGui::Text("Mode: %s", mode_str);
+    ImGui::Text("Field vmax: %.3e", ui.vmax_smooth);
+    ImGui::Text("Scope vmax: %.3e", ui.scope_vmax);
+    ImGui::Unindent();
+
+    ImGui::Separator();
+    ImGui::Checkbox("Basic mode", &app.basic_mode);
+
+    ImGui::Separator();
+    if (ImGui::Button(app.show_grid_overlay ? "Hide grid" : "Show grid")) {
+        app.show_grid_overlay = !app.show_grid_overlay;
+    }
 }

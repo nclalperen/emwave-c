@@ -10,5 +10,6 @@ int compute_scope_fft(const Scope* scope,
                       double* mag,
                       double* phase,
                       int max_fft);
+void draw_scope_panel(UiSession& ui);
 
 #endif
