@@ -265,7 +265,7 @@ void draw_material_legend(AppState* app,
     if (!app || !wizard || !bootstrap) return;
     if (!app->show_material_legend) return;
 
-    ImGui::SetNextItemOpen(false, ImGuiCond_Once);
+    ImGui::SetNextItemOpen(true, ImGuiCond_Once);
     if (!ImGui::CollapsingHeader("Material Legend")) return;
 
     ImGui::TextUnformatted("Materials in Scene:");
@@ -456,7 +456,7 @@ void draw_blocks_panel(WizardState& wizard,
                        SimulationBootstrap* bootstrap,
                        SimulationState* sim,
                        AppState* app) {
-    ImGui::SetNextItemOpen(false, ImGuiCond_Once);
+    ImGui::SetNextItemOpen(true, ImGuiCond_Once);
     if (!ImGui::CollapsingHeader("Materials / Blocks")) return;
 
     ImGui::Indent();

@@ -179,7 +179,7 @@ void delete_source_at(WizardState* wizard, SimulationState* sim, AppState* app, 
 /* Sources panel ----------------------------------------------------------- */
 void draw_sources_panel(SimulationState* sim, WizardState& wizard, AppState* app) {
     if (!sim || !app) return;
-    ImGui::SetNextItemOpen(false, ImGuiCond_Once);
+    ImGui::SetNextItemOpen(true, ImGuiCond_Once);
     if (!ImGui::CollapsingHeader("Sources")) return;
 
     ImGui::Indent();

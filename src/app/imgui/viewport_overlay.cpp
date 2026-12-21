@@ -669,6 +669,21 @@ static void draw_axes(UiSession& ui, const ViewportInstance* active_vp, int acti
             }
         };
 
+        // Label only as many major ticks as fit next to each other
+        const int major_step = 5 * grid_step;
+        auto label_step = [&](float label_extent) {
+            const float major_px = (float)(major_step * active_scale);
+            int step = 1;
+            for (int next : {2, 5, 10, 20, 50}) {
+                if ((float)step * major_px >= label_extent) break;
+                step = next;
+            }
+            return step * major_step;
+        };
+        const ImVec2 widest_label = ImGui::CalcTextSize("000.0 cm");
+        const int label_step_x = label_step(widest_label.x + 12.0f);
+        const int label_step_y = label_step(widest_label.y + 6.0f);
+
         int first_cell_x = (int)std::floor((-offset.x) / (float)active_scale);
         int last_cell_x = (int)std::ceil((active_vp->size.x - offset.x) / (float)active_scale);
         first_cell_x = std::max(0, first_cell_x);
@@ -682,13 +697,13 @@ static void draw_axes(UiSession& ui, const ViewportInstance* active_vp, int acti
         for (int cx = first_cell_x - (first_cell_x % grid_step); cx <= last_cell_x; cx += grid_step) {
             float x = vp_origin.x + offset.x + (float)cx * (float)active_scale;
             if (x < vp_origin.x || x > end_x_px) continue;
-            bool major = ((cx / grid_step) % 5) == 0;
+            bool major = (cx % major_step) == 0;
             float tick = major ? tick_long : tick_short;
             dl->AddLine(ImVec2(x, vp_origin.y),
                         ImVec2(x, vp_origin.y + tick),
                         IM_COL32(180, 180, 190, 190),
                         1.0f);
-            if (major && cell_w_m > 0.0) {
+            if (cx % label_step_x == 0 && cell_w_m > 0.0) {
                 char buf[32];
                 format_dist(cell_w_m * (double)cx, buf, sizeof(buf));
                 ImVec2 ts = ImGui::CalcTextSize(buf);
@@ -700,13 +715,13 @@ static void draw_axes(UiSession& ui, const ViewportInstance* active_vp, int acti
         for (int cy = first_cell_y - (first_cell_y % grid_step); cy <= last_cell_y; cy += grid_step) {
             float y = vp_origin.y + offset.y + (float)cy * (float)active_scale;
             if (y < vp_origin.y || y > end_y_px) continue;
-            bool major = ((cy / grid_step) % 5) == 0;
+            bool major = (cy % major_step) == 0;
             float tick = major ? tick_long : tick_short;
             dl->AddLine(ImVec2(vp_origin.x, y),
                         ImVec2(vp_origin.x + tick, y),
                         IM_COL32(180, 180, 190, 190),
                         1.0f);
-            if (major && cell_h_m > 0.0) {
+            if (cy % label_step_y == 0 && cell_h_m > 0.0) {
                 char buf[32];
                 format_dist(cell_h_m * (double)cy, buf, sizeof(buf));
                 ImVec2 ts = ImGui::CalcTextSize(buf);

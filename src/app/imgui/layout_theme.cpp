@@ -103,11 +103,17 @@ void apply_layout_preset(ImGuiID dockspace_id, LayoutPreset preset) {
     ImGui::DockBuilderRemoveNode(dockspace_id);
     ImGui::DockBuilderAddNode(dockspace_id, ImGuiDockNodeFlags_DockSpace);
 
+    // The splits are computed from the node size, which a new node does not have yet
+    const ImVec2 size = ImGui::GetContentRegionAvail();
+    ImGui::DockBuilderSetNodeSize(dockspace_id, size);
+    const float toolbar_w = 64.0f;
+    const float side_w = std::max(270.0f, size.x * 0.18f);
+
     ImGuiID dock_center = dockspace_id;
     ImGuiID dock_bottom = ImGui::DockBuilderSplitNode(dockspace_id, ImGuiDir_Down, 0.22f, nullptr, &dock_center);
-    ImGuiID dock_toolbar = ImGui::DockBuilderSplitNode(dock_center, ImGuiDir_Left, 0.08f, nullptr, &dock_center);
-    ImGuiID dock_left = ImGui::DockBuilderSplitNode(dock_center, ImGuiDir_Left, 0.22f, nullptr, &dock_center);
-    ImGuiID dock_right = ImGui::DockBuilderSplitNode(dock_center, ImGuiDir_Right, 0.24f, nullptr, &dock_center);
+    ImGuiID dock_toolbar = ImGui::DockBuilderSplitNode(dock_center, ImGuiDir_Left, toolbar_w / size.x, nullptr, &dock_center);
+    ImGuiID dock_left = ImGui::DockBuilderSplitNode(dock_center, ImGuiDir_Left, side_w / (size.x - toolbar_w), nullptr, &dock_center);
+    ImGuiID dock_right = ImGui::DockBuilderSplitNode(dock_center, ImGuiDir_Right, side_w / (size.x - toolbar_w - side_w), nullptr, &dock_center);
 
     // Split left into top/mid/bottom
     ImGuiID left_top = 0, left_rest = 0;
