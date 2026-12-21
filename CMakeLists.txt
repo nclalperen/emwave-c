@@ -130,6 +130,8 @@ if (EMWAVE_UI_AVAILABLE)
         src/app/imgui/sources_panel.cpp
         src/app/imgui/sparameters.cpp
         src/app/imgui/viewport.cpp
+        src/app/imgui/viewport_context_menu.cpp
+        src/app/imgui/viewport_overlay.cpp
         ${EMWAVE_UI_SOURCES}
         third_party/implot-0.16/implot.cpp
         third_party/implot-0.16/implot_items.cpp
