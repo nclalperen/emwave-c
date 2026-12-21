@@ -38,3 +38,5 @@ add_emwave_check_test(analysis_tests SOURCES test_analysis_alloc.c)
 add_emwave_check_test(config_runtime_tests SOURCES test_config_runtime.c)
 
 add_emwave_check_test(material_library_tests SOURCES test_material_library.c)
+
+add_subdirectory("${CMAKE_SOURCE_DIR}/tests/measurement" "${CMAKE_BINARY_DIR}/tests/measurement")

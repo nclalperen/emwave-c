@@ -91,7 +91,7 @@ void simulation_runner_on_step(SimulationRunner* runner, SimulationState* sim, d
         if ((runner->steps_completed % runner->options.progress_interval) == 0 ||
             runner->steps_completed == runner->total_steps) {
             double percent = ((double)runner->steps_completed / (double)runner->total_steps) * 100.0;
-            printf("Progress: %d/%d (%.1f%%)\n", runner->steps_completed, runner->total_steps, percent);
+            fprintf(stderr, "Progress: %d/%d (%.1f%%)\n", runner->steps_completed, runner->total_steps, percent);
         }
     }
 }
@@ -151,9 +151,9 @@ static int run_fixed_mode(const SimulationConfig* cfg, SimulationState* sim,
 
     simulation_runner_flush(runner);
     if (cfg->enable_probe_log && runner->options.probe_log_path[0]) {
-        printf("Simulation complete. Probe samples saved to %s\n", runner->options.probe_log_path);
+        fprintf(stderr, "Simulation complete. Probe samples saved to %s\n", runner->options.probe_log_path);
     } else {
-        printf("Simulation complete.\n");
+        fprintf(stderr, "Simulation complete.\n");
     }
     return 1;
 }
@@ -211,6 +211,13 @@ static int run_sweep_mode(const SimulationConfig* cfg, SimulationState* sim,
     return 1;
 }
 
+/* Elapsed real time. clock() would add up the time of every OpenMP thread. */
+static double wall_seconds(void) {
+    struct timespec ts;
+    timespec_get(&ts, TIME_UTC);
+    return (double)ts.tv_sec + 1e-9 * (double)ts.tv_nsec;
+}
+
 int cli_runner_execute(const SimulationConfig* config, SimulationState* sim) {
     if (!config || !sim) {
         return 0;
@@ -222,10 +229,7 @@ int cli_runner_execute(const SimulationConfig* config, SimulationState* sim) {
     simulation_runner_init(&runner, &opts);
 
     long long steps = 0;
-    clock_t t0 = 0;
-    if (config->enable_profile) {
-        t0 = clock();
-    }
+    double t0 = wall_seconds();
 
     int ok = 0;
     if (config->run_mode == SIM_RUN_MODE_SWEEP) {
@@ -234,20 +238,13 @@ int cli_runner_execute(const SimulationConfig* config, SimulationState* sim) {
         ok = run_fixed_mode(config, sim, &runner, &steps);
     }
 
-    clock_t t1 = 0;
-    if (config->enable_profile) {
-        t1 = clock();
-    }
+    double elapsed = wall_seconds() - t0;
 
     simulation_runner_shutdown(&runner);
 
-    if (config->enable_profile && ok && steps > 0 && t1 > t0) {
-        double elapsed = (double)(t1 - t0) / (double)CLOCKS_PER_SEC;
-        if (elapsed > 0.0) {
-            double rate = (double)steps / elapsed;
-            printf("Profile: %lld steps in %.3f s (%.1f steps/s)\n",
-                   steps, elapsed, rate);
-        }
+    if (config->enable_profile && ok && steps > 0 && elapsed > 0.0) {
+        fprintf(stderr, "Profile: %lld steps in %.3f s (%.1f steps/s)\n",
+                steps, elapsed, (double)steps / elapsed);
     }
     return ok;
 }
