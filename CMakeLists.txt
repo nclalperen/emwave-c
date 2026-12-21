@@ -110,6 +110,8 @@ if (EMWAVE_UI_AVAILABLE)
         third_party/imgui/backends/imgui_impl_sdlrenderer2.cpp
         src/app/main_imgui.cpp
         src/app/imgui/app_state.cpp
+        src/app/imgui/capture.cpp
+        src/app/imgui/layout_theme.cpp
         src/app/imgui/png_writer.cpp
         src/app/imgui/viewport.cpp
         ${EMWAVE_UI_SOURCES}
