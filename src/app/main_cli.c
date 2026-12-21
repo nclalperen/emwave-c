@@ -30,9 +30,9 @@ int main(int argc, char** argv) {
     SimulationState* sim = bootstrap.sim;
 
 #ifdef _OPENMP
-    printf("OpenMP enabled (%d threads)\n", omp_get_max_threads());
+    fprintf(stderr, "OpenMP enabled (%d threads)\n", omp_get_max_threads());
 #else
-    printf("OpenMP not available - running sequentially\n");
+    fprintf(stderr, "OpenMP not available - running sequentially\n");
 #endif
 
     int ok = cli_runner_execute(config, sim);

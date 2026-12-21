@@ -260,3 +260,7 @@ set_tests_properties(emwave_cli_sweep_smoke PROPERTIES
 if (EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/unit/CMakeLists.txt")
   add_subdirectory(tests/unit)
 endif()
+
+if (EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/physics/CMakeLists.txt")
+  add_subdirectory(tests/physics)
+endif()
