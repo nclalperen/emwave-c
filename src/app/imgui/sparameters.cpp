@@ -220,22 +220,17 @@ static void draw_reactance_arc(double x_norm) {
         return;
     }
     double theta_start = std::atan2(0.0 - cy, 1.0 - cx);
-    double theta_end = std::atan2(other.y - cy, other.x - cx);
-    if (x_norm > 0.0) {
-        if (theta_end < theta_start) theta_end += 2.0 * kPi;
-    } else {
-        if (theta_end > theta_start) theta_end -= 2.0 * kPi;
-    }
+    // The part inside the unit circle always spans less than half a turn
+    double sweep = std::remainder(std::atan2(other.y - cy, other.x - cx) - theta_start, 2.0 * kPi);
     const int segments = 96;
     ImDrawList* dl = ImPlot::GetPlotDrawList();
     ImVec2 prev;
     bool has_prev = false;
     for (int i = 0; i <= segments; ++i) {
         double t = (double)i / (double)segments;
-        double theta = theta_start + t * (theta_end - theta_start);
+        double theta = theta_start + t * sweep;
         double gx = cx + radius * std::cos(theta);
         double gy = cy + radius * std::sin(theta);
-        if (gx * gx + gy * gy > 1.0025) continue;
         ImPlotPoint px = ImPlot::PlotToPixels(gx, gy);
         ImVec2 pos((float)px.x, (float)px.y);
         if (has_prev) {
@@ -330,8 +325,13 @@ void draw_smith_chart(AppState* app) {
 
     ImGui::Separator();
 
+    // Square, so the circles stay round, with room below for the slider and four lines of text
+    const float readout_height = ImGui::GetStyle().ItemSpacing.y * 2.0f + ImGui::GetFrameHeightWithSpacing() +
+                                 ImGui::GetTextLineHeightWithSpacing() * 4.0f;
+    const ImVec2 avail = ImGui::GetContentRegionAvail();
+    const float side = std::max(200.0f, std::min(avail.x, avail.y - readout_height));
     if (ImPlot::BeginPlot("##SmithChart",
-                          ImVec2(-1, -1),
+                          ImVec2(side, side),
                           ImPlotFlags_Equal | ImPlotFlags_NoLegend)) {
         ImPlot::SetupAxis(ImAxis_X1, nullptr, ImPlotAxisFlags_NoDecorations);
         ImPlot::SetupAxis(ImAxis_Y1, nullptr, ImPlotAxisFlags_NoDecorations);
