@@ -4,21 +4,13 @@
 // Scene: WR-90 guide (a = 22.86 mm, cutoff 6.557 GHz) along x, 40 cells wide,
 // source at column 20, port 1 at column 60, port 2 at column 340.
 
-#include "app_bootstrap.h"
-#include "cli_runner.h"
+#include "sweep_csv.h"
 
 #include <check.h>
-#include <math.h>
-#include <stdio.h>
-#include <stdlib.h>
 
 enum { COLS = 400, ROWS = 80, WALL_LO = 19, WALL_HI = 59, PORT_1 = 60, PORT_2 = 340 };
 static const double WIDTH = 22.86e-3;
 static const double CELL = 22.86e-3 / (WALL_HI - WALL_LO);
-
-typedef struct {
-    double freq, s21, s21_re, s21_im, s11, s11_re, s11_im;
-} Row;
 
 /* Fill cells x0..x1 by y0..y1 (inclusive). Half-cell margins keep the
  * normalized coordinates clear of rounding. */
@@ -65,60 +57,6 @@ static SimulationConfig waveguide(void) {
     return cfg;
 }
 
-/* Runs the sweep and reads its CSV file. Returns the number of rows; columns
- * that are missing from the file read as nan. */
-static int run_sweep(const SimulationConfig* cfg, Row* rows) {
-    SimulationBootstrap bootstrap;
-    remove("sweep_s21.csv");
-    if (!simulation_bootstrap_with_config(cfg, &bootstrap)) return 0;
-    int ok = cli_runner_execute(&bootstrap.config, bootstrap.sim);
-    simulation_bootstrap_shutdown(&bootstrap);
-    if (!ok) return 0;
-
-    FILE* f = fopen("sweep_s21.csv", "r");
-    if (!f) return 0;
-    char line[512];
-    int count = 0;
-    while (count < SWEEP_MAX_POINTS && fgets(line, sizeof(line), f)) {
-        double v[7] = { NAN, NAN, NAN, NAN, NAN, NAN, NAN };
-        char* p = line;
-        for (int c = 0; c < 7; c++) {
-            char* end;
-            double value = strtod(p, &end);
-            if (end == p) break;
-            v[c] = value;
-            if (*end != ',') break;
-            p = end + 1;
-        }
-        if (isnan(v[0])) continue; /* header */
-        Row row = { v[0], v[1], v[2], v[3], v[4], v[5], v[6] };
-        rows[count++] = row;
-    }
-    fclose(f);
-    return count;
-}
-
-static double phase_constant(double freq, double epsr) {
-    double k = 2.0 * M_PI * freq / c0;
-    double kc = M_PI / WIDTH;
-    return sqrt(epsr * k * k - kc * kc);
-}
-
-/* Prints the largest error so that a passing run also shows how close it is. */
-static double report(const char* what, double worst) {
-    printf("  %-44s %.5f\n", what, worst);
-    return worst;
-}
-
-static double worst_power_error(const Row* rows, int n) {
-    double worst = 0.0;
-    for (int k = 0; k < n; k++) {
-        worst = fmax(worst, fabs(rows[k].s11 * rows[k].s11 + rows[k].s21 * rows[k].s21 - 1.0));
-        if (isnan(rows[k].s11) || isnan(rows[k].s21)) worst = INFINITY;
-    }
-    return worst;
-}
-
 START_TEST(test_empty_waveguide_transmits_everything) {
     SimulationConfig cfg = waveguide();
     Row rows[SWEEP_MAX_POINTS];
@@ -127,7 +65,7 @@ START_TEST(test_empty_waveguide_transmits_everything) {
 
     double worst_s21 = 0.0, worst_s11 = 0.0, worst_phase = 0.0;
     for (int k = 0; k < n; k++) {
-        double angle = phase_constant(rows[k].freq, 1.0) * (PORT_2 - PORT_1) * CELL;
+        double angle = phase_constant(rows[k].freq, 1.0, WIDTH) * (PORT_2 - PORT_1) * CELL;
         double re = rows[k].s21_re - cos(angle);
         double im = rows[k].s21_im + sin(angle);
         worst_s21 = fmax(worst_s21, isnan(rows[k].s21) ? INFINITY : fabs(rows[k].s21 - 1.0));
@@ -157,8 +95,6 @@ START_TEST(test_lossless_iris_conserves_power) {
 }
 END_TEST
 
-/* A block of dielectric that fills the guide over a length d: multiple
- * reflections between two interfaces, in closed form. */
 START_TEST(test_dielectric_section_matches_theory) {
     enum { FIRST = 190, CELLS = 21 };
     const double epsr = 2.5;
@@ -168,24 +104,10 @@ START_TEST(test_dielectric_section_matches_theory) {
     int n = run_sweep(&cfg, rows);
     ck_assert_int_eq(n, cfg.sweep_points);
 
-    double worst_s11 = 0.0, worst_s21 = 0.0;
-    for (int k = 0; k < n; k++) {
-        double b0 = phase_constant(rows[k].freq, 1.0);
-        double b1 = phase_constant(rows[k].freq, epsr);
-        double r = (b0 - b1) / (b0 + b1);
-        double angle = 2.0 * b1 * CELLS * CELL;
-        double through = 1.0 - r * r;
-        double denom = hypot(1.0 - r * r * cos(angle), r * r * sin(angle));
-        double s11 = fabs(r) * hypot(1.0 - cos(angle), sin(angle)) / denom;
-        double s21 = through / denom;
-        worst_s11 = fmax(worst_s11, isnan(rows[k].s11) ? INFINITY : fabs(rows[k].s11 - s11));
-        worst_s21 = fmax(worst_s21, isnan(rows[k].s21) ? INFINITY : fabs(rows[k].s21 - s21));
-    }
-    report("dielectric section: worst |S11| error", worst_s11);
-    report("dielectric section: worst |S21| error", worst_s21);
+    double worst = report("dielectric section: worst |S11| or |S21| error",
+                          worst_section_error(rows, n, epsr, WIDTH, CELLS * CELL));
     report("dielectric section: worst power error", worst_power_error(rows, n));
-    ck_assert_msg(worst_s11 < 0.02, "|S11| is off by %.4f", worst_s11);
-    ck_assert_msg(worst_s21 < 0.02, "|S21| is off by %.4f", worst_s21);
+    ck_assert_msg(worst < 0.02, "S-parameters are off by %.4f", worst);
 }
 END_TEST
 

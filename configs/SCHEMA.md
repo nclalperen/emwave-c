@@ -22,7 +22,7 @@ All fields are optional; omitted values fall back to the built-in defaults.
 | `lx`, `ly` | number | Physical domain length in meters. |
 | `cfl` | number | CFL safety factor between `0` and `1`. |
 | `steps_per_frame` | integer | Update cadence for the UI. |
-| `sweep_points` | integer | Number of sweep frequencies to evaluate. |
+| `sweep_points` | integer | Number of sweep frequencies to evaluate, at most `SWEEP_MAX_POINTS` (201). |
 | `sweep_start_hz`, `sweep_stop_hz` | number | Frequency range in Hz. |
 | `sweep_steps_per_point` | integer | Most steps a sweep may take. One run serves all sweep frequencies and ends by itself once the fields have died down; a warning is printed if it reaches this limit first. Defaults to 20000. |
 | `run_mode` | string | Optional. `"fixed"` (default) or `"sweep"`. |
@@ -46,14 +46,16 @@ Each entry supports the following fields:
 | `epsr` | number | Relative permittivity (dielectric only). Defaults to 1.0. |
 | `sigma` | number | Conductivity in S/m (dielectric only). Defaults to 0.0. |
 
-Dielectric rectangles paint `epsr`/`sigma` values. PEC and PMC rectangles only
-adjust the boundary tag grid.
+A rectangle is painted onto every cell it touches, and later rectangles overwrite
+earlier ones. Dielectric rectangles set `epsr`/`sigma`. PEC rectangles mark cells as
+metal and reset their `epsr`/`sigma` to vacuum. PMC rectangles only mark cells.
 
 ## `sources`
 
 Array describing the active sources at start-up. Positions are normalized
-fractions (0.0 → left/bottom, 1.0 → right/top) and are clamped away from the
-PML to avoid numerical issues.
+fractions (0.0 → left/bottom, 1.0 → right/top). A source is only kept 2 cells away
+from the edge of the grid. The absorbing layer is wider than that, so place sources
+outside it yourself.
 
   | Key | Type | Description |
   | --- | --- | --- |
@@ -66,8 +68,8 @@ PML to avoid numerical issues.
   | `expr` | string | Optional expression when `type` is `"expr"`. Variables: `t` (seconds), `amp`, `freq`, `pi`. |
   | `active` | boolean | Whether the source is enabled. Defaults to `true`. |
 
-At most `CONFIG_MAX_MATERIAL_RECTS` material rectangles and `MAX_SRC` sources are
-loaded. Excess entries are ignored.
+At most `CONFIG_MAX_MATERIAL_RECTS` (16) material rectangles and `MAX_SRC` (4)
+sources are loaded. Excess entries are ignored.
 
 ## `ports`
 

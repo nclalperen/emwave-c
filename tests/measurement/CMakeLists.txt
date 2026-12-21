@@ -11,7 +11,17 @@ add_emwave_check_test(cli_profile_tests SOURCES test_cli_profile.c)
 target_compile_definitions(cli_profile_tests PRIVATE
   TEST_TMP_DIR="${EMWAVE_TEST_TMP_DIR}")
 
+# These write sweep_s21.csv into the current directory, so each gets its own.
+foreach(name sparameter_tests scene_tests)
+  file(MAKE_DIRECTORY "${EMWAVE_TEST_TMP_DIR}/${name}")
+endforeach()
+
 add_emwave_check_test(sparameter_tests SOURCES test_sparameters.c)
 set_tests_properties(sparameter_tests PROPERTIES
-  WORKING_DIRECTORY "${EMWAVE_TEST_TMP_DIR}/sparameters")
-file(MAKE_DIRECTORY "${EMWAVE_TEST_TMP_DIR}/sparameters")
+  WORKING_DIRECTORY "${EMWAVE_TEST_TMP_DIR}/sparameter_tests")
+
+add_emwave_check_test(scene_tests SOURCES test_scenes.c)
+target_compile_definitions(scene_tests PRIVATE
+  CONFIGS_DIR="${CMAKE_SOURCE_DIR}/configs")
+set_tests_properties(scene_tests PROPERTIES
+  WORKING_DIRECTORY "${EMWAVE_TEST_TMP_DIR}/scene_tests")

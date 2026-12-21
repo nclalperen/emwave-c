@@ -2,20 +2,24 @@
   "simulation": {
     "nx": 512,
     "ny": 256,
-    "lx": 0.5,
-    "ly": 0.25,
+    "lx": 0.0585216,
+    "ly": 0.0292608,
     "cfl": 0.9,
-    "sweep_points": 3,
-    "sweep_start_hz": 6.0e9,
-    "sweep_stop_hz": 8.5e9,
-    "sweep_steps_per_point": 400
+    "sweep_points": 15,
+    "sweep_start_hz": 8.2e9,
+    "sweep_stop_hz": 12.4e9,
+    "sweep_steps_per_point": 40000
   },
   "materials": [
-    { "type": "pec", "x0": 0.0, "x1": 1.0, "y0": 0.0, "y1": 0.04 },
-    { "type": "pec", "x0": 0.0, "x1": 1.0, "y0": 0.96, "y1": 1.0 },
-    { "type": "dielectric", "x0": 0.0, "x1": 1.0, "y0": 0.25, "y1": 0.75, "epsr": 2.4 }
+    { "type": "pec", "x0": 0.0, "x1": 1.0, "y0": 0.0, "y1": 0.1084 },
+    { "type": "pec", "x0": 0.0, "x1": 1.0, "y0": 0.8877, "y1": 1.0 },
+    { "type": "dielectric", "x0": 0.3911, "x1": 0.605, "y0": 0.1104, "y1": 0.8857, "epsr": 2.4 }
   ],
   "sources": [
-    { "type": "gaussian", "x": 0.1, "y": 0.5, "freq": 7.0e9, "amp": 1.0 }
+    { "type": "gaussian", "x": 0.0587, "y": 0.498, "freq": 10.0e9, "amp": 1.0 }
+  ],
+  "ports": [
+    { "x": 0.2162, "y0": 0.4, "y1": 0.6 },
+    { "x": 0.7838, "y0": 0.4, "y1": 0.6 }
   ]
 }
