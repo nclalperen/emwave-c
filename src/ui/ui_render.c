@@ -684,14 +684,19 @@ void render_sources(RenderContext* ctx, const Source* sources) {
     }
 }
 
-void render_block_outline(RenderContext* ctx, const RenderLayout* layout) {
-    if (!ctx || !layout) return;
-    SDL_Rect r = { layout->block_outline.x, layout->block_outline.y,
-                   layout->block_outline.w, layout->block_outline.h };
-    if (r.w <= 0 || r.h <= 0) return;
+void render_block_outlines(RenderContext* ctx, const SimulationState* state) {
+    if (!ctx || !state) return;
     SDL_Color accent = theme_palette()->secondary;
     SDL_SetRenderDrawColor(ctx->renderer, accent.r, accent.g, accent.b, accent.a);
-    SDL_RenderDrawRect(ctx->renderer, &r);
+    int offset_x = (int)lround(ctx->offset_x);
+    int offset_y = (int)lround(ctx->offset_y);
+    for (int k = 0; k < state->config.material_rect_count; ++k) {
+        IntRect cells = render_layout_material_rect(&state->config.material_rects[k],
+                                                    state->nx, state->ny, ctx->scale);
+        if (cells.w <= 0 || cells.h <= 0) continue;
+        SDL_Rect r = { cells.x + offset_x, cells.y + offset_y, cells.w, cells.h };
+        SDL_RenderDrawRect(ctx->renderer, &r);
+    }
 }
 
 void render_colorbar(RenderContext* ctx, const RenderLayout* layout,
@@ -898,7 +903,7 @@ void render_frame(RenderContext* ctx, const SimulationState* state, UIState* ui,
     SDL_RenderClear(ctx->renderer);
     double field_vmax = draw_grid(ctx, state, ui->colormap_mode, vmax);
     render_sources(ctx, state->sources);
-    render_block_outline(ctx, &layout);
+    render_block_outlines(ctx, state);
     SDL_RenderSetViewport(ctx->renderer, NULL);
 
     render_colorbar(ctx, &layout, ui->colormap_mode);

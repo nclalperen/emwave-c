@@ -5,6 +5,8 @@
 #ifndef EMWAVE_UI_LAYOUT_H
 #define EMWAVE_UI_LAYOUT_H
 
+#include "config.h"
+
 #define RENDER_DEFAULT_SCALE 2
 #define RENDER_DEFAULT_MENU_BAR 28
 #define RENDER_DEFAULT_TIMELINE_HEIGHT 120
@@ -40,7 +42,6 @@ typedef struct {
     IntRect properties_scope;
     IntRect timeline_scope;
     IntRect colorbar;
-    IntRect block_outline;
 } RenderLayout;
 
 void render_layout_compute(RenderLayout* layout,
@@ -51,5 +52,8 @@ void render_layout_compute(RenderLayout* layout,
                            int right_panel_width,
                            int timeline_height,
                            int menu_bar_height);
+
+/* Canvas pixels of the cells that a material rectangle fills in the grid. */
+IntRect render_layout_material_rect(const MaterialRectSpec* rect, int nx, int ny, int scale);
 
 #endif /* EMWAVE_UI_LAYOUT_H */

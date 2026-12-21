@@ -33,17 +33,6 @@ static int validate_layout(int nx, int ny) {
         ok = 0;
     }
 
-    int block_right = layout.block_outline.x + layout.block_outline.w;
-    int block_bottom = layout.block_outline.y + layout.block_outline.h;
-    if (layout.block_outline.x < 0 || layout.block_outline.y < 0 ||
-        block_right > layout.canvas_w || block_bottom > layout.canvas_h) {
-        printf("Block outline out of bounds for %dx%d (rect %d,%d,%d,%d)\n",
-               nx, ny,
-               layout.block_outline.x, layout.block_outline.y,
-               layout.block_outline.w, layout.block_outline.h);
-        ok = 0;
-    }
-
     int expected_width = layout.toolbox_panel.w + layout.viewport.w + layout.properties_panel.w;
     if (layout.window_w != expected_width) {
         printf("Window width mismatch for %dx%d (got %d, expected %d)\n",
@@ -96,8 +85,23 @@ static int validate_layout(int nx, int ny) {
     return ok;
 }
 
+static int validate_material_rect(const char* name, MaterialRectSpec rect,
+                                  int x, int y, int w, int h) {
+    IntRect r = render_layout_material_rect(&rect, 100, 50, 2);
+    if (r.x == x && r.y == y && r.w == w && r.h == h) return 1;
+    printf("Material outline '%s' is %d,%d,%d,%d (expected %d,%d,%d,%d)\n",
+           name, r.x, r.y, r.w, r.h, x, y, w, h);
+    return 0;
+}
+
 int main(void) {
     int ok = 1;
+    ok &= validate_material_rect("off centre", (MaterialRectSpec){ .x0 = 0.1, .y0 = 0.6, .x1 = 0.255, .y1 = 0.9 },
+                                 20, 60, 32, 30);
+    ok &= validate_material_rect("corners swapped", (MaterialRectSpec){ .x0 = 0.255, .y0 = 0.9, .x1 = 0.1, .y1 = 0.6 },
+                                 20, 60, 32, 30);
+    ok &= validate_material_rect("whole grid", (MaterialRectSpec){ .x0 = 0.0, .y0 = 0.0, .x1 = 1.0, .y1 = 1.0 },
+                                 0, 0, 200, 100);
     ok &= validate_layout(128, 96);
     ok &= validate_layout(512, 384);
     if (!ok) {

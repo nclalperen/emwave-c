@@ -115,31 +115,28 @@ void render_layout_compute(RenderLayout* layout,
     const int timeline_controls_reserved = 72;
     int timeline_scope_height = layout->timeline_panel.h - (timeline_controls_reserved + 24);
     layout->timeline_scope.h = util_clamp_int(timeline_scope_height, 0, layout->timeline_panel.h);
+}
 
-    int half_block_w = nx / 10;
-    int half_block_h = ny / 20;
-    int center_x = nx / 2;
-    int center_y = ny / 2;
+/* First cell and number of cells between two normalized edges, rounded the same
+ * way as when materials.c fills the grid. */
+static void cell_span(double a, double b, int n, int* first, int* count) {
+    double lo = ((a < b) ? a : b) * n;
+    double hi = ((a < b) ? b : a) * n;
+    int last = (int)hi;
+    if ((double)last < hi) last++;
+    *first = util_clamp_int((int)lo, 0, n - 1);
+    *count = util_clamp_int(last - 1, 0, n - 1) - *first + 1;
+}
 
-    int bx0 = util_clamp_int(center_x - half_block_w, 0, (nx > 0) ? nx - 1 : 0);
-    int bx1 = util_clamp_int(center_x + half_block_w, bx0 + 1, nx);
-    if (bx1 <= bx0) bx1 = util_clamp_int(bx0 + 1, bx0 + 1, (nx > 0) ? nx : bx0 + 1);
-
-    int by0 = util_clamp_int(center_y - half_block_h, 0, (ny > 0) ? ny - 1 : 0);
-    int by1 = util_clamp_int(center_y + half_block_h, by0 + 1, ny);
-    if (by1 <= by0) by1 = util_clamp_int(by0 + 1, by0 + 1, (ny > 0) ? ny : by0 + 1);
-
-    layout->block_outline.x = bx0 * scale;
-    layout->block_outline.y = by0 * scale;
-    layout->block_outline.w = (bx1 - bx0) * scale;
-    layout->block_outline.h = (by1 - by0) * scale;
-
-    if (layout->block_outline.x + layout->block_outline.w > layout->canvas_w) {
-        int excess = layout->block_outline.x + layout->block_outline.w - layout->canvas_w;
-        layout->block_outline.w = util_clamp_int(layout->block_outline.w - excess, 0, layout->block_outline.w);
-    }
-    if (layout->block_outline.y + layout->block_outline.h > layout->canvas_h) {
-        int excess = layout->block_outline.y + layout->block_outline.h - layout->canvas_h;
-        layout->block_outline.h = util_clamp_int(layout->block_outline.h - excess, 0, layout->block_outline.h);
-    }
+IntRect render_layout_material_rect(const MaterialRectSpec* rect, int nx, int ny, int scale) {
+    IntRect out = {0, 0, 0, 0};
+    if (!rect || nx < 1 || ny < 1) return out;
+    if (scale < 1) scale = 1;
+    cell_span(rect->x0, rect->x1, nx, &out.x, &out.w);
+    cell_span(rect->y0, rect->y1, ny, &out.y, &out.h);
+    out.x *= scale;
+    out.y *= scale;
+    out.w *= scale;
+    out.h *= scale;
+    return out;
 }
