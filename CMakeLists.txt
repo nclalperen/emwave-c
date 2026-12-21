@@ -243,6 +243,8 @@ emwave_copy_bundled_font(emwave_imgui)
 
 install(FILES "${EMWAVE_BUNDLED_FONT}" DESTINATION assets/fonts)
 
+add_test(NAME render_layout_test COMMAND render_layout_test)
+
 add_test(NAME emwave_cli_smoke
   COMMAND emwave_cli
     --config "${CMAKE_SOURCE_DIR}/configs/waveguide.json"
