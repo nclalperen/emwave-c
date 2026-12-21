@@ -19,6 +19,11 @@ function(add_emwave_check_test target)
   target_link_libraries(${target} PRIVATE emwave_core Check::check)
   if (MSVC)
     target_compile_definitions(${target} PRIVATE _CRT_SECURE_NO_WARNINGS _CRT_NONSTDC_NO_DEPRECATE)
+    # emwave_core is built for the LLVM OpenMP runtime. A program that asks for the
+    # classic one gets both, and each thread of the solver then sees thread 0 of 1.
+    if (OpenMP_C_FOUND)
+      target_compile_options(${target} PRIVATE /openmp:llvm)
+    endif()
   endif()
   if (WIN32)
     target_compile_definitions(${target} PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
