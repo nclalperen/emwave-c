@@ -42,21 +42,25 @@ dimensions, in inches, from the outside to the middle:
 | --- | --- | --- | --- | --- |
 | **Section length (L)** | 0.63695 | 0.63977 | 0.65694 | |
 
-The scene rounds them to a grid of 0.01 inches along the waveguide and 1.372/138
-inches across it. Nothing was adjusted to improve the match. Compared with the
-published response, which the authors computed with HFSS:
+The scene rounds each of them to a grid of 0.01 inches along the waveguide and
+1.372/138 inches across it, which gives sections of 64, 64, 66, 66, 64 and 64 cells
+and openings of 104, 96, 90, 90, 90, 96 and 104 cells. Nothing was adjusted to improve
+the match. The passband the filter was designed for is the specification in eq. (13)
+of the report, not a measured result. The published |S11| is the response the authors
+computed with HFSS:
 
-| | Published | This scene |
+| | Report | This scene |
 | --- | --- | --- |
-| Passband, \|S11\| ≤ 0.16 | 5.4-9.0 GHz | 5.40-9.03 GHz |
-| Centre of the passband | 7.2 GHz | 7.21 GHz |
-| \|S11\| at 19 frequencies in the passband | read from Fig. 11 | differs by 0.026 (rms), 0.066 at most |
+| Passband, \|S11\| ≤ 0.16 | 5.4-9.0 GHz (specification) | 5.39-9.00 GHz |
+| Centre of the passband | 7.2 GHz (from the specification) | 7.19 GHz |
+| \|S11\| at 19 frequencies from 5.4 to 9.0 GHz | read from Fig. 11 (HFSS) | differs by 0.028 (rms), 0.057 at most |
 
 - The report does not say whether L runs between the faces or the centres of the
   irises. The scene uses the faces. With centres the passband would come out at
-  5.44-9.22 GHz, which does not fit the published curve.
-- On a grid twice as fine, the passband is 5.36-9.02 GHz, and |S11| between 5.6 and
-  9.0 GHz is within 0.022 of the published values.
+  5.44-9.20 GHz, which does not fit the published curve.
+- On a grid twice as fine, the passband is 5.36-9.04 GHz, and |S11| from 5.6 to
+  9.0 GHz is within 0.021 of the published values. At 5.4 GHz it is 0.13 lower: the
+  edge is steep there, and it moves by about 0.03 GHz between the two grids.
 - The run takes about 30,000 steps, because the fields ring for a long time at the
   lower edge of the passband.
 
