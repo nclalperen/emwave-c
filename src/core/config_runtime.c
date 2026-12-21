@@ -18,9 +18,9 @@ const SimulationConfig SIM_CONFIG_DEFAULTS = {
     .sweep_points = 5,
     .sweep_start_hz = 5e8,
     .sweep_stop_hz = 3e9,
-    .sweep_steps_per_point = 200,
+    .sweep_steps_per_point = 20000,
     .run_mode = SIM_RUN_MODE_FIXED_STEPS,
-    .run_steps = 5 * 200,
+    .run_steps = 1000,
     .boundary_mode = SIM_BOUNDARY_CPML,
     .enable_profile = 0,
     .enable_probe_log = 0,
@@ -68,7 +68,7 @@ void config_clamp_to_limits(SimulationConfig* cfg) {
     if (cfg->cfl_safety >= 1.0) cfg->cfl_safety = 0.99;
     if (cfg->sweep_points < 1) cfg->sweep_points = 1;
     if (cfg->sweep_points > SWEEP_MAX_POINTS) cfg->sweep_points = SWEEP_MAX_POINTS;
-    if (cfg->sweep_steps_per_point < 1) cfg->sweep_steps_per_point = 50;
+    if (cfg->sweep_steps_per_point < 1) cfg->sweep_steps_per_point = SIM_CONFIG_DEFAULTS.sweep_steps_per_point;
     if (cfg->run_steps < 0) cfg->run_steps = 0;
     if (cfg->material_rect_count < 0) cfg->material_rect_count = 0;
     if (cfg->material_rect_count > CONFIG_MAX_MATERIAL_RECTS) {
@@ -186,14 +186,14 @@ void config_print_summary(const SimulationConfig* cfg) {
     if (!cfg) return;
     fprintf(stderr, "Grid: %dx%d (%.2fm x %.2fm) CFL=%.2f\n",
            cfg->nx, cfg->ny, cfg->lx, cfg->ly, cfg->cfl_safety);
-    fprintf(stderr, "Sweep: %d pts, %.3e Hz to %.3e Hz, %d steps/pt\n",
+    fprintf(stderr, "Sweep: %d pts, %.3e Hz to %.3e Hz, at most %d steps\n",
            cfg->sweep_points, cfg->sweep_start_hz, cfg->sweep_stop_hz,
            cfg->sweep_steps_per_point);
     const char* mode = (cfg->run_mode == SIM_RUN_MODE_SWEEP) ? "sweep" : "fixed";
     if (cfg->run_mode == SIM_RUN_MODE_FIXED_STEPS) {
         fprintf(stderr, "Run mode: %s (%d steps)\n", mode, cfg->run_steps);
     } else {
-        fprintf(stderr, "Run mode: %s (%d steps/pt)\n", mode, cfg->sweep_steps_per_point);
+        fprintf(stderr, "Run mode: %s (at most %d steps)\n", mode, cfg->sweep_steps_per_point);
     }
     const char* bmode = (cfg->boundary_mode == SIM_BOUNDARY_MUR) ? "Mur" : "CPML";
     fprintf(stderr, "Boundary: %s\n", bmode);

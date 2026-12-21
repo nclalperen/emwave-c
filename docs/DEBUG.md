@@ -65,6 +65,6 @@ The test suite currently covers:
 CI runs the same `ctest` invocations plus two smoke tests:
 
 - `emwave_cli_smoke` – fixed‑step headless run on `waveguide.json`.
-- `emwave_cli_sweep_smoke` – sweep run on `cpw_filter.json`, validated via the
+- `emwave_cli_sweep_smoke` – sweep run on `waveguide.json`, validated via the
   S21 text output.
 

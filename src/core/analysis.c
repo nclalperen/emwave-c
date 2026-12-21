@@ -178,37 +178,6 @@ int dump_scope_fft_csv(const Scope* scope, const char* path, double dt, int Nfft
     return 1;
 }
 
-/* Compute S21 parameter */
-double compute_s21(const Port* ports, double freq, double dt) {
-    int n = ports[0].n;
-    if (n <= 0 || !ports[0].V || !ports[1].V) return 0.0;
-
-    double re1 = 0.0, im1 = 0.0;
-    double re2 = 0.0, im2 = 0.0;
-
-    int h1 = ports[0].head;
-    int h2 = ports[1].head;
-
-    for (int i = 0; i < n; i++) {
-        double x1 = ports[0].V[(h1 + i) % n];
-        double x2 = ports[1].V[(h2 + i) % n];
-        double arg = 2.0 * M_PI * freq * dt * (double)i;
-        double ca = cos(arg);
-        double sa = sin(arg);
-
-        re1 += x1 * ca;
-        im1 -= x1 * sa;
-        re2 += x2 * ca;
-        im2 -= x2 * sa;
-    }
-
-    double mag1 = sqrt(re1 * re1 + im1 * im1);
-    double mag2 = sqrt(re2 * re2 + im2 * im2);
-
-    if (mag1 < 1e-30) return 0.0;
-    return mag2 / mag1;
-}
-
 /* Probe logging helpers */
 #define PROBE_WRITER_BLOCK_SIZE 4096
 

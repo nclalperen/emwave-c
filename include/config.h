@@ -73,7 +73,7 @@
 #endif
 
 /* Frequency sweep parameters */
-#define SWEEP_MAX_POINTS 32
+#define SWEEP_MAX_POINTS 201
 
 /* Scene layout limits */
 #define CONFIG_MAX_MATERIAL_RECTS 16

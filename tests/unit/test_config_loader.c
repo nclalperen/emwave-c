@@ -96,15 +96,15 @@ START_TEST(test_waveguide_config) {
 }
 END_TEST
 
-START_TEST(test_cpw_config) {
+START_TEST(test_iris_filter_config) {
     SimulationConfig cfg = SIM_CONFIG_DEFAULTS;
-    int ok = config_loader_parse_file(CONFIGS_DIR "/cpw_filter.json", &cfg, NULL, 0);
-    ck_assert_msg(ok, "cpw_filter.json should parse");
-    ck_assert_int_eq(cfg.nx, 400);
-    ck_assert_int_eq(cfg.ny, 400);
-    ck_assert_int_eq(cfg.material_rect_count, 4);
-    ck_assert_int_eq(cfg.source_count, 2);
-    ck_assert_int_eq(cfg.source_configs[1].active, 0);
+    int ok = config_loader_parse_file(CONFIGS_DIR "/iris_filter.json", &cfg, NULL, 0);
+    ck_assert_msg(ok, "iris_filter.json should parse");
+    ck_assert_int_eq(cfg.nx, 621);
+    ck_assert_int_eq(cfg.ny, 169);
+    ck_assert_int_eq(cfg.material_rect_count, 16);
+    ck_assert_int_eq(cfg.source_count, 1);
+    ck_assert_int_eq(cfg.port_count, 2);
 }
 END_TEST
 
@@ -229,10 +229,27 @@ START_TEST(test_ports_array_configures_port_specs) {
 }
 END_TEST
 
+START_TEST(test_source_can_be_inactive) {
+    char path[512];
+    FILE* f = NULL;
+    ck_assert_msg(create_temp_config(path, sizeof(path), &f), "Failed to create temp config");
+    fputs("{ \"sources\": [ { \"type\": \"cw\" }, { \"type\": \"cw\", \"active\": false } ] }\n", f);
+    fclose(f);
+
+    SimulationConfig cfg = SIM_CONFIG_DEFAULTS;
+    int ok = config_loader_parse_file(path, &cfg, NULL, 0);
+    remove(path);
+    ck_assert_msg(ok, "Config with an inactive source should parse");
+    ck_assert_int_eq(cfg.source_count, 2);
+    ck_assert_int_eq(cfg.source_configs[0].active, 1);
+    ck_assert_int_eq(cfg.source_configs[1].active, 0);
+}
+END_TEST
+
 START_TEST(test_cli_overrides_json_boundary_and_mode) {
     const char* argv[] = {
         "emwave_cli",
-        "--config=" CONFIGS_DIR "/cpw_filter.json",
+        "--config=" CONFIGS_DIR "/iris_filter.json",
         "--boundary=mur",
         "--run-mode=fixed",
         "--run-steps=1234"
@@ -266,7 +283,8 @@ static Suite* config_loader_suite(void) {
     Suite* s = suite_create("config_loader");
     TCase* tc = tcase_create("core");
     tcase_add_test(tc, test_waveguide_config);
-    tcase_add_test(tc, test_cpw_config);
+    tcase_add_test(tc, test_iris_filter_config);
+    tcase_add_test(tc, test_source_can_be_inactive);
     tcase_add_test(tc, test_invalid_config_file);
     tcase_add_test(tc, test_missing_file);
     tcase_add_test(tc, test_directory_path_rejected);

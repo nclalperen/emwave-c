@@ -619,7 +619,7 @@ static void print_usage(void) {
     printf("  --sweep-points=<n>    Number of sweep points (default %d)\n", SIM_CONFIG_DEFAULTS.sweep_points);
     printf("  --sweep-start=<Hz>    Sweep start frequency\n");
     printf("  --sweep-stop=<Hz>     Sweep stop frequency\n");
-    printf("  --sweep-steps=<n>     Steps per sweep point\n");
+    printf("  --sweep-steps=<n>     Most steps a sweep may take (default %d)\n", SIM_CONFIG_DEFAULTS.sweep_steps_per_point);
     printf("  --run-mode=MODE       fixed or sweep (default fixed)\n");
     printf("  --run-steps=<n>       Steps to run when mode=fixed\n");
     printf("  --boundary=MODE       cpml or mur (default cpml)\n");

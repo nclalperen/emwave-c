@@ -1,13 +1,14 @@
 # emwave JSON configuration schema
 
-Every config file consumed by `--config=` is a JSON document with three optional
+Every config file consumed by `--config=` is a JSON document with four optional
 sections:
 
 ```json
 {
   "simulation": { ... },
   "materials": [ ... ],
-  "sources": [ ... ]
+  "sources": [ ... ],
+  "ports": [ ... ]
 }
 ```
 
@@ -21,9 +22,9 @@ All fields are optional; omitted values fall back to the built-in defaults.
 | `lx`, `ly` | number | Physical domain length in meters. |
 | `cfl` | number | CFL safety factor between `0` and `1`. |
 | `steps_per_frame` | integer | Update cadence for the UI. |
-| `sweep_points` | integer | Number of sweep frequencies to evaluate. |
+| `sweep_points` | integer | Number of sweep frequencies to evaluate, at most `SWEEP_MAX_POINTS` (201). |
 | `sweep_start_hz`, `sweep_stop_hz` | number | Frequency range in Hz. |
-| `sweep_steps_per_point` | integer | Steps to simulate per sweep frequency. |
+| `sweep_steps_per_point` | integer | Most steps a sweep may take. One run serves all sweep frequencies and ends by itself once the fields have died down; a warning is printed if it reaches this limit first. Defaults to 20000. |
 | `run_mode` | string | Optional. `"fixed"` (default) or `"sweep"`. |
 | `run_steps` | integer | When `run_mode` is `"fixed"`, total steps to run. |
 | `enable_profile` | boolean | Enable a brief profiling summary for headless CLI runs. |
@@ -45,14 +46,16 @@ Each entry supports the following fields:
 | `epsr` | number | Relative permittivity (dielectric only). Defaults to 1.0. |
 | `sigma` | number | Conductivity in S/m (dielectric only). Defaults to 0.0. |
 
-Dielectric rectangles paint `epsr`/`sigma` values. PEC and PMC rectangles only
-adjust the boundary tag grid.
+A rectangle is painted onto every cell it touches, and later rectangles overwrite
+earlier ones. Dielectric rectangles set `epsr`/`sigma`. PEC rectangles mark cells as
+metal and reset their `epsr`/`sigma` to vacuum. PMC rectangles only mark cells.
 
 ## `sources`
 
 Array describing the active sources at start-up. Positions are normalized
-fractions (0.0 → left/bottom, 1.0 → right/top) and are clamped away from the
-PML to avoid numerical issues.
+fractions (0.0 → left/bottom, 1.0 → right/top). A source is only kept 2 cells away
+from the edge of the grid. The absorbing layer is wider than that, so place sources
+outside it yourself.
 
   | Key | Type | Description |
   | --- | --- | --- |
@@ -65,19 +68,44 @@ PML to avoid numerical issues.
   | `expr` | string | Optional expression when `type` is `"expr"`. Variables: `t` (seconds), `amp`, `freq`, `pi`. |
   | `active` | boolean | Whether the source is enabled. Defaults to `true`. |
 
-At most `CONFIG_MAX_MATERIAL_RECTS` material rectangles and `MAX_SRC` sources are
-loaded. Excess entries are ignored.
+At most `CONFIG_MAX_MATERIAL_RECTS` (16) material rectangles and `MAX_SRC` (4)
+sources are loaded. Excess entries are ignored.
 
 ## `ports`
 
-Optional array describing measurement ports for S-parameters. Coordinates are
-normalized fractions (0.0 bottom/left, 1.0 top/right). When omitted, ports are
-placed automatically near the quarter and three-quarter points.
-
-Each entry supports the following fields:
+Optional array with the two measurement ports for S-parameters, input port first.
+Coordinates are normalized fractions (0.0 bottom/left, 1.0 top/right). When
+omitted, ports are placed automatically near the quarter and three-quarter points.
 
 | Key | Type | Description |
 | --- | --- | --- |
-| `active` | boolean | Whether this port is enabled. Defaults to `true`. |
+| `active` | boolean | Whether this port is sampled during fixed runs. Defaults to `true`. A sweep always uses both. |
 | `x` | number | Normalized horizontal location of the port sample column. |
-| `y0`, `y1` | number | Normalized vertical span of the port segment (`y1` > `y0`). |
+| `y0`, `y1` | number | Normalized vertical span of the port segment (`y1` > `y0`). In a sweep only its centre matters: the port reaches from there to the metal wall on each side. |
+
+## Sweeps
+
+`--run-mode=sweep` measures the S-parameters of an H-plane waveguide (Ez out of
+the plane) between the two ports. It drives the first active source with one
+pulse that covers the sweep band, whatever its `type`, `freq` and `amp` say, and
+turns the other sources off. The scene must have
+
+- metal (`pec`) walls above and below both ports,
+- a uniform, lossless stretch of waveguide at each port,
+- the source to the left of port 1, and port 1 to the left of port 2,
+- both ports outside the absorbing layer at the edge of the grid.
+
+If one of these is missing, the sweep stops with an error instead of printing
+numbers. Standard output is CSV with one row per frequency; everything else goes
+to standard error. The same rows are written to `sweep_s21.csv`.
+
+| Column | Meaning |
+| --- | --- |
+| `freq_Hz` | Frequency |
+| `s21_mag`, `s21_re`, `s21_im` | Transmission from port 1 to port 2: magnitude, real and imaginary part |
+| `s11_mag`, `s11_re`, `s11_im` | Reflection at port 1: magnitude, real and imaginary part |
+
+Both refer to the fundamental mode of the waveguide. Phases follow `exp(+jwt)` and
+are taken at the port columns. Below the cutoff frequency of the waveguide the
+values are `nan`. In a waveguide wide enough for higher modes, power that leaves in
+those modes is not counted.

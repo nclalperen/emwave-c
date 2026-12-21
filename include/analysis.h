@@ -22,9 +22,6 @@ void scope_clear(Scope* scope);
 /* FFT export */
 int dump_scope_fft_csv(const Scope* scope, const char* path, double dt, int Nfft_requested);
 
-/* S-parameter computation */
-double compute_s21(const Port* ports, double freq, double dt);
-
 /* Probe logging */
 typedef struct {
     FILE* file;

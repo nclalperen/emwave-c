@@ -3,7 +3,7 @@
 set(points 3)
 execute_process(
   COMMAND "${CLI}" --config=${CONFIG} --run-mode=sweep --sweep-points=${points}
-          --sweep-steps=100 --profile
+          --profile
   OUTPUT_VARIABLE out ERROR_VARIABLE err RESULT_VARIABLE rc)
 if (NOT rc EQUAL 0)
   message(FATAL_ERROR "emwave_cli exited with ${rc}:\n${err}")
