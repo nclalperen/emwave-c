@@ -109,6 +109,29 @@ if (EMWAVE_UI_AVAILABLE)
         third_party/imgui/backends/imgui_impl_sdl2.cpp
         third_party/imgui/backends/imgui_impl_sdlrenderer2.cpp
         src/app/main_imgui.cpp
+        src/app/imgui/app_state.cpp
+        src/app/imgui/capture.cpp
+        src/app/imgui/composer.cpp
+        src/app/imgui/composer_export.cpp
+        src/app/imgui/composer_headless.cpp
+        src/app/imgui/composer_render.cpp
+        src/app/imgui/help_overlay.cpp
+        src/app/imgui/input_keyboard.cpp
+        src/app/imgui/input_mouse.cpp
+        src/app/imgui/layout_theme.cpp
+        src/app/imgui/main_window.cpp
+        src/app/imgui/materials_panel.cpp
+        src/app/imgui/measurements.cpp
+        src/app/imgui/menu_bar.cpp
+        src/app/imgui/panels.cpp
+        src/app/imgui/png_writer.cpp
+        src/app/imgui/scope_panel.cpp
+        src/app/imgui/simulation_session.cpp
+        src/app/imgui/sources_panel.cpp
+        src/app/imgui/sparameters.cpp
+        src/app/imgui/viewport.cpp
+        src/app/imgui/viewport_context_menu.cpp
+        src/app/imgui/viewport_overlay.cpp
         ${EMWAVE_UI_SOURCES}
         third_party/implot-0.16/implot.cpp
         third_party/implot-0.16/implot_items.cpp
