@@ -29,7 +29,8 @@ void cpml_build_coeffs(SimulationState* state);
 void cpml_apply_preset(SimulationState* state, int idx);
 int cpml_get_preset_index(const SimulationState* state);
 
-/* Mur boundary application */
+/* Mur boundary application: save the old edge values, step the fields, apply */
+void mur_save_edges(SimulationState* state);
 void apply_mur_boundaries(SimulationState* state);
 
 #ifdef __cplusplus

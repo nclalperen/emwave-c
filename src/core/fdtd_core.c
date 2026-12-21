@@ -325,112 +325,234 @@ void fdtd_update_grid_for_freq(SimulationState* state, double freq) {
     cpml_zero_psi(state);
 }
 
+/* Everything the row updates need, read once per step. Rows are flat slices of
+ * ny cells; the field pointers address the whole grid. */
+typedef struct {
+    int nx, ny;
+    double rdx, rdy;    /* 1/dx, 1/dy */
+    double dt_mu;       /* dt/MU0 */
+    double dt_eps;      /* dt/EPS0 */
+    double *Ez, *Hx, *Hy;
+    double *psi_Ezx, *psi_Ezy, *psi_Hyx, *psi_Hxy;
+    const double *epsr, *sigma;
+    const unsigned char* tag;
+    const CpmlState* cpml;  /* NULL when the absorber is off */
+} StepContext;
+
+/* Ez in a lossy dielectric, with loss = sigma dt / (2 EPS0):
+ *
+ *     Ez(new) = ((epsr - loss) Ez + (dt / EPS0) curl H) / (epsr + loss)
+ *
+ * One division per cell is cheaper than loading stored coefficients, and because
+ * the material maps are read afresh every step they can be edited at any time
+ * without anything going stale. */
+
+static void update_h_interior(int n, double ch_dx, double ch_dy,
+                              const double* restrict ez, const double* restrict ez_next,
+                              double* restrict hx, double* restrict hy) {
+    for (int j = 0; j < n; j++) {
+        hx[j] -= ch_dy * (ez[j + 1] - ez[j]);
+        hy[j] += ch_dx * (ez_next[j] - ez[j]);
+    }
+}
+
+static void update_e_interior(int ny, double ce_dx, double ce_dy, double half_dt_eps,
+                              const double* restrict epsr, const double* restrict sigma,
+                              const double* restrict hx, const double* restrict hy,
+                              const double* restrict hy_prev, double* restrict ez) {
+    for (int j = 1; j < ny; j++) {
+        double loss = half_dt_eps * sigma[j];
+        double curl = ce_dx * (hy[j] - hy_prev[j]) - ce_dy * (hx[j] - hx[j - 1]);
+        ez[j] = ((epsr[j] - loss) * ez[j] + curl) / (epsr[j] + loss);
+    }
+}
+
+/* The absorber replaces a derivative d by d/k + psi. The interior update has
+ * already applied d, so the functions below add the rest: (1/k - 1) d + psi. */
+static inline double cpml_correction(double k, double b, double c, double d, double* psi) {
+    *psi = b * *psi + c * d;
+    return (1.0 / k - 1.0) * d + *psi;
+}
+
+/* Hx in the layers at the low and high y walls, cells from..to-1 */
+static void absorb_hx(const StepContext* ctx, int i, int from, int to) {
+    const double* k = ctx->cpml->ky + ctx->ny;  /* H-node half of the arrays */
+    const double* b = ctx->cpml->by + ctx->ny;
+    const double* c = ctx->cpml->cy + ctx->ny;
+    size_t row = (size_t)i * ctx->ny;
+    const double* ez = ctx->Ez + row;
+    double* restrict hx = ctx->Hx + row;
+    double* restrict psi = ctx->psi_Ezy + row;
+    for (int j = from; j < to; j++) {
+        double d = (ez[j + 1] - ez[j]) * ctx->rdy;
+        hx[j] -= ctx->dt_mu * cpml_correction(k[j], b[j], c[j], d, &psi[j]);
+    }
+}
+
+/* Hy in a row inside the layers at the low and high x walls */
+static void absorb_hy(const StepContext* ctx, int i) {
+    const double k = ctx->cpml->kx[ctx->nx + i];
+    const double b = ctx->cpml->bx[ctx->nx + i];
+    const double c = ctx->cpml->cx[ctx->nx + i];
+    size_t row = (size_t)i * ctx->ny;
+    const double* ez = ctx->Ez + row;
+    const double* ez_next = ez + ctx->ny;
+    double* restrict hy = ctx->Hy + row;
+    double* restrict psi = ctx->psi_Ezx + row;
+    for (int j = 0; j < ctx->ny - 1; j++) {
+        double d = (ez_next[j] - ez[j]) * ctx->rdx;
+        hy[j] += ctx->dt_mu * cpml_correction(k, b, c, d, &psi[j]);
+    }
+}
+
+/* Ez in the layers at the low and high y walls, cells from..to-1 */
+static void absorb_ez_y(const StepContext* ctx, int i, int from, int to) {
+    const CpmlState* cpml = ctx->cpml;
+    size_t row = (size_t)i * ctx->ny;
+    const double* hx = ctx->Hx + row;
+    const double* epsr = ctx->epsr + row;
+    const double* sigma = ctx->sigma + row;
+    double* restrict ez = ctx->Ez + row;
+    double* restrict psi = ctx->psi_Hxy + row;
+    for (int j = from; j < to; j++) {
+        double gain = ctx->dt_eps / (epsr[j] + 0.5 * ctx->dt_eps * sigma[j]);
+        double d = (hx[j] - hx[j - 1]) * ctx->rdy;
+        ez[j] -= gain * cpml_correction(cpml->ky[j], cpml->by[j], cpml->cy[j], d, &psi[j]);
+    }
+}
+
+/* Ez in a row inside the layers at the low and high x walls */
+static void absorb_ez_x(const StepContext* ctx, int i) {
+    const double k = ctx->cpml->kx[i], b = ctx->cpml->bx[i], c = ctx->cpml->cx[i];
+    size_t row = (size_t)i * ctx->ny;
+    const double* hy = ctx->Hy + row;
+    const double* hy_prev = hy - ctx->ny;
+    const double* epsr = ctx->epsr + row;
+    const double* sigma = ctx->sigma + row;
+    double* restrict ez = ctx->Ez + row;
+    double* restrict psi = ctx->psi_Hyx + row;
+    for (int j = 1; j < ctx->ny; j++) {
+        double gain = ctx->dt_eps / (epsr[j] + 0.5 * ctx->dt_eps * sigma[j]);
+        double d = (hy[j] - hy_prev[j]) * ctx->rdx;
+        ez[j] += gain * cpml_correction(k, b, c, d, &psi[j]);
+    }
+}
+
+/* Advance Hx and Hy of row i (0 <= i < nx-1) */
+static void step_h_row(const StepContext* ctx, int i) {
+    const int nx = ctx->nx, ny = ctx->ny;
+    size_t row = (size_t)i * ny;
+    double* hx = ctx->Hx + row;
+    double* hy = ctx->Hy + row;
+
+    update_h_interior(ny - 1, ctx->dt_mu * ctx->rdx, ctx->dt_mu * ctx->rdy,
+                      ctx->Ez + row, ctx->Ez + row + ny, hx, hy);
+    if (ctx->cpml) {
+        /* H nodes sit half a cell past the E nodes, so the layer at the far walls
+         * starts one index earlier for them. */
+        int thick = ctx->cpml->thickness;
+        absorb_hx(ctx, i, 0, thick);
+        absorb_hx(ctx, i, ny - 1 - thick, ny - 1);
+        if (i < thick || i >= nx - 1 - thick) absorb_hy(ctx, i);
+    }
+
+    /* PMC cells: tag 2 clamps H to zero */
+    const unsigned char* tag = ctx->tag + row;
+    if (memchr(tag, 2, (size_t)ny)) {
+        for (int j = 0; j < ny - 1; j++) {
+            if (tag[j] == 2) hx[j] = hy[j] = 0.0;
+        }
+    }
+}
+
+/* Advance Ez of row i (1 <= i < nx) and return its largest magnitude */
+static double step_e_row(const StepContext* ctx, int i) {
+    const int nx = ctx->nx, ny = ctx->ny;
+    size_t row = (size_t)i * ny;
+    double* ez = ctx->Ez + row;
+    const double* hy = ctx->Hy + row;
+
+    update_e_interior(ny, ctx->dt_eps * ctx->rdx, ctx->dt_eps * ctx->rdy, 0.5 * ctx->dt_eps,
+                      ctx->epsr + row, ctx->sigma + row,
+                      ctx->Hx + row, hy, hy - ny, ez);
+    if (ctx->cpml) {
+        int thick = ctx->cpml->thickness;
+        absorb_ez_y(ctx, i, 1, thick);
+        absorb_ez_y(ctx, i, ny - thick, ny);
+        if (i < thick || i >= nx - thick) absorb_ez_x(ctx, i);
+    }
+
+    /* PEC cells: tag 1 clamps Ez to zero */
+    const unsigned char* tag = ctx->tag + row;
+    if (memchr(tag, 1, (size_t)ny)) {
+        for (int j = 1; j < ny; j++) {
+            if (tag[j] == 1) ez[j] = 0.0;
+        }
+    }
+
+    double absmax = 0.0;
+    #if defined(_OPENMP) && !defined(_MSC_VER)
+    #pragma omp simd reduction(max:absmax)
+    #endif
+    for (int j = 1; j < ny; j++) {
+        double v = fabs(ez[j]);
+        if (v > absmax) absmax = v;
+    }
+    return absmax;
+}
+
+/* Advance H and then E over the whole grid; returns the largest |Ez|.
+ *
+ * E in row i only needs H of rows i-1 and i, and H in row i only needs the old E
+ * of rows i and i+1, so E can follow one row behind H while the data is still in
+ * cache. With several threads, each takes a block of rows and leaves the E update
+ * of its first row until all H are done: that row needs the H of the block before,
+ * and the block before still needs its old E. */
+static double update_fields(const StepContext* ctx) {
+    double absmax = 0.0;
+    #ifdef _OPENMP
+    #pragma omp parallel reduction(max:absmax)
+    #endif
+    {
+        int thread = 0, threads = 1;
+        #ifdef _OPENMP
+        thread = omp_get_thread_num();
+        threads = omp_get_num_threads();
+        #endif
+        int first = (int)((long long)ctx->nx * thread / threads);
+        int end = (int)((long long)ctx->nx * (thread + 1) / threads);
+
+        for (int i = first; i < end; i++) {
+            if (i < ctx->nx - 1) step_h_row(ctx, i);
+            if (i > first) absmax = fmax(absmax, step_e_row(ctx, i));
+        }
+        #ifdef _OPENMP
+        #pragma omp barrier
+        #endif
+        if (first > 0 && first < end) absmax = fmax(absmax, step_e_row(ctx, first));
+    }
+    return absmax;
+}
+
 /* Main FDTD step - Update electromagnetic fields by one timestep */
 void fdtd_step(SimulationState* state) {
-    double dx = state->dx;
-    double dy = state->dy;
-    double dt = state->dt;
-    int nx = state->nx;
-    int ny = state->ny;
-    if (nx <= 1 || ny <= 1) return;
+    if (state->nx <= 1 || state->ny <= 1) return;
 
-    CpmlState* cpml = &state->cpml;
-    int cpml_active = cpml ? cpml->enabled : 0;
-    int cpml_N = cpml ? cpml->thickness : 0;
-    double* kx = cpml ? cpml->kx : NULL;
-    double* bx = cpml ? cpml->bx : NULL;
-    double* cx = cpml ? cpml->cx : NULL;
-    double* ky = cpml ? cpml->ky : NULL;
-    double* by = cpml ? cpml->by : NULL;
-    double* cy = cpml ? cpml->cy : NULL;
-    /* H nodes sit half a cell past the E nodes, so the layer at the far walls
-     * starts one index earlier for them. Their coefficients follow the E ones. */
-    int hx_far = nx - 1 - cpml_N;
-    int hy_far = ny - 1 - cpml_N;
+    int cpml_active = state->cpml.enabled;
+    StepContext ctx = {
+        .nx = state->nx, .ny = state->ny,
+        .rdx = 1.0 / state->dx, .rdy = 1.0 / state->dy,
+        .dt_mu = state->dt / MU0, .dt_eps = state->dt / EPS0,
+        .Ez = state->Ez_data, .Hx = state->Hx_data, .Hy = state->Hy_data,
+        .psi_Ezx = state->psi_Ezx_data, .psi_Ezy = state->psi_Ezy_data,
+        .psi_Hyx = state->psi_Hyx_data, .psi_Hxy = state->psi_Hxy_data,
+        .epsr = state->epsr_data, .sigma = state->sigma_map_data,
+        .tag = state->tag_grid_data,
+        .cpml = cpml_active ? &state->cpml : NULL,
+    };
 
-    /* Save Ez for Mur-1 boundaries */
-    int i, j;
-    #ifdef _OPENMP
-    #pragma omp parallel for private(j)
-    #endif
-    for (i = 0; i < nx; i++) {
-        for (j = 0; j < ny; j++) {
-            state->Ez_old[i][j] = state->Ez[i][j];
-        }
-    }
-
-    /* Update H fields with optional CPML */
-    #ifdef _OPENMP
-    #pragma omp parallel for private(j)
-    #endif
-    for (i = 0; i < nx-1; i++) {
-        for (j = 0; j < ny-1; j++) {
-            /* dEz/dy -> Hx */
-            double dEdy = (state->Ez[i][j+1] - state->Ez[i][j]) / dy;
-            if (cpml_active && (j < cpml_N || j >= hy_far)) {
-                state->psi_Ezy[i][j] = by[ny + j] * state->psi_Ezy[i][j] + cy[ny + j] * dEdy;
-                dEdy = (dEdy / ky[ny + j]) + state->psi_Ezy[i][j];
-            }
-            state->Hx[i][j] -= (dt / MU0) * dEdy;
-
-            /* dEz/dx -> Hy */
-            double dEdx = (state->Ez[i+1][j] - state->Ez[i][j]) / dx;
-            if (cpml_active && (i < cpml_N || i >= hx_far)) {
-                state->psi_Ezx[i][j] = bx[nx + i] * state->psi_Ezx[i][j] + cx[nx + i] * dEdx;
-                dEdx = (dEdx / kx[nx + i]) + state->psi_Ezx[i][j];
-            }
-            state->Hy[i][j] += (dt / MU0) * dEdx;
-
-            /* PMC boundary handling */
-            if (state->tag_grid[i][j] == 2) {
-                state->Hx[i][j] = 0.0;
-                state->Hy[i][j] = 0.0;
-            }
-        }
-    }
-
-    /* Update E fields with optional CPML + conductivity */
-    double ez_absmax = 0.0;
-
-    #ifdef _OPENMP
-    #pragma omp parallel for private(j) reduction(max:ez_absmax)
-    #endif
-    for (i = 1; i < nx; i++) {
-        for (j = 1; j < ny; j++) {
-            /* dHy/dx */
-            double dHdx = (state->Hy[i][j] - state->Hy[i-1][j]) / dx;
-            if (cpml_active && (i < cpml_N || i >= nx - cpml_N)) {
-                state->psi_Hyx[i][j] = bx[i] * state->psi_Hyx[i][j] + cx[i] * dHdx;
-                dHdx = (dHdx / kx[i]) + state->psi_Hyx[i][j];
-            }
-
-            /* dHx/dy */
-            double dHdy = (state->Hx[i][j] - state->Hx[i][j-1]) / dy;
-            if (cpml_active && (j < cpml_N || j >= ny - cpml_N)) {
-                state->psi_Hxy[i][j] = by[j] * state->psi_Hxy[i][j] + cy[j] * dHdy;
-                dHdy = (dHdy / ky[j]) + state->psi_Hxy[i][j];
-            }
-
-            double curlH = dHdx - dHdy;
-            double epsij = fdtd_epsilon_at(state, i, j);
-            double sigma = fdtd_sigma_at(state, i, j);
-            double tmp = 0.5 * sigma * dt / (epsij + DIVISION_SAFETY_EPSILON);
-            double ceze = (1.0 - tmp) / (1.0 + tmp);
-            double cezh = (dt / epsij) / (1.0 + tmp);
-
-            state->Ez[i][j] = ceze * state->Ez[i][j] + cezh * curlH;
-
-            /* Enforce PEC: tag 1 clamps Ez to zero */
-            if (state->tag_grid[i][j] == 1) {
-                state->Ez[i][j] = 0.0;
-            }
-
-            double abs_val = fabs(state->Ez[i][j]);
-            if (abs_val > ez_absmax) {
-                ez_absmax = abs_val;
-            }
-        }
-    }
+    if (!cpml_active) mur_save_edges(state);
+    double ez_absmax = update_fields(&ctx);
 
     /* Apply Mur boundaries if CPML is off */
     if (!cpml_active) {

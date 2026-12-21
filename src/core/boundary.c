@@ -183,6 +183,25 @@ void cpml_apply_preset(SimulationState* state, int idx) {
     cpml_build_coeffs(state);
 }
 
+/* Remember Ez on the two outermost lines of every side, which is all that
+ * apply_mur_boundaries() needs from the previous timestep. */
+void mur_save_edges(SimulationState* state) {
+    int nx = state->nx;
+    int ny = state->ny;
+    if (nx < 2 || ny < 2) return;
+
+    const int rows[4] = {0, 1, nx - 2, nx - 1};
+    for (int r = 0; r < 4; r++) {
+        memcpy(state->Ez_old[rows[r]], state->Ez[rows[r]], sizeof(double) * (size_t)ny);
+    }
+    for (int i = 0; i < nx; i++) {
+        state->Ez_old[i][0] = state->Ez[i][0];
+        state->Ez_old[i][1] = state->Ez[i][1];
+        state->Ez_old[i][ny - 2] = state->Ez[i][ny - 2];
+        state->Ez_old[i][ny - 1] = state->Ez[i][ny - 1];
+    }
+}
+
 /* Apply Mur first-order absorbing boundaries */
 void apply_mur_boundaries(SimulationState* state) {
     double dx = state->dx;

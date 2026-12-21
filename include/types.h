@@ -103,7 +103,7 @@ typedef struct {
     double **Ez;
     double **Hx;
     double **Hy;
-    double **Ez_old;
+    double **Ez_old;     /* previous Ez, kept only near the edges and only for Mur */
 
     double *Ez_data;
     double *Hx_data;

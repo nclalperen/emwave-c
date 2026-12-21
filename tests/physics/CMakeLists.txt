@@ -7,5 +7,6 @@ function(add_emwave_physics_test target)
   set_tests_properties(${target} PROPERTIES ENVIRONMENT "OMP_NUM_THREADS=1")
 endfunction()
 
+add_emwave_physics_test(physics_reference_tests test_reference.c)
 add_emwave_physics_test(physics_boundary_tests test_boundary.c)
 add_emwave_physics_test(physics_cavity_tests test_cavity.c)
