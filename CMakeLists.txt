@@ -109,6 +109,7 @@ if (EMWAVE_UI_AVAILABLE)
         third_party/imgui/backends/imgui_impl_sdl2.cpp
         third_party/imgui/backends/imgui_impl_sdlrenderer2.cpp
         src/app/main_imgui.cpp
+        src/app/imgui/png_writer.cpp
         ${EMWAVE_UI_SOURCES}
         third_party/implot-0.16/implot.cpp
         third_party/implot-0.16/implot_items.cpp
