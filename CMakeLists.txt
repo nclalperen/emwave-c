@@ -113,10 +113,13 @@ if (EMWAVE_UI_AVAILABLE)
         src/app/imgui/capture.cpp
         src/app/imgui/layout_theme.cpp
         src/app/imgui/materials_panel.cpp
+        src/app/imgui/measurements.cpp
+        src/app/imgui/panels.cpp
         src/app/imgui/png_writer.cpp
         src/app/imgui/scope_panel.cpp
         src/app/imgui/simulation_session.cpp
         src/app/imgui/sources_panel.cpp
+        src/app/imgui/sparameters.cpp
         src/app/imgui/viewport.cpp
         ${EMWAVE_UI_SOURCES}
         third_party/implot-0.16/implot.cpp
