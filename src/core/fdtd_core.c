@@ -343,6 +343,10 @@ void fdtd_step(SimulationState* state) {
     double* ky = cpml ? cpml->ky : NULL;
     double* by = cpml ? cpml->by : NULL;
     double* cy = cpml ? cpml->cy : NULL;
+    /* H nodes sit half a cell past the E nodes, so the layer at the far walls
+     * starts one index earlier for them. Their coefficients follow the E ones. */
+    int hx_far = nx - 1 - cpml_N;
+    int hy_far = ny - 1 - cpml_N;
 
     /* Save Ez for Mur-1 boundaries */
     int i, j;
@@ -363,17 +367,17 @@ void fdtd_step(SimulationState* state) {
         for (j = 0; j < ny-1; j++) {
             /* dEz/dy -> Hx */
             double dEdy = (state->Ez[i][j+1] - state->Ez[i][j]) / dy;
-            if (cpml_active && (j < cpml_N || j >= ny - cpml_N)) {
-                state->psi_Ezy[i][j] = by[j] * state->psi_Ezy[i][j] + cy[j] * dEdy;
-                dEdy = (dEdy / ky[j]) + state->psi_Ezy[i][j];
+            if (cpml_active && (j < cpml_N || j >= hy_far)) {
+                state->psi_Ezy[i][j] = by[ny + j] * state->psi_Ezy[i][j] + cy[ny + j] * dEdy;
+                dEdy = (dEdy / ky[ny + j]) + state->psi_Ezy[i][j];
             }
             state->Hx[i][j] -= (dt / MU0) * dEdy;
 
             /* dEz/dx -> Hy */
             double dEdx = (state->Ez[i+1][j] - state->Ez[i][j]) / dx;
-            if (cpml_active && (i < cpml_N || i >= nx - cpml_N)) {
-                state->psi_Ezx[i][j] = bx[i] * state->psi_Ezx[i][j] + cx[i] * dEdx;
-                dEdx = (dEdx / kx[i]) + state->psi_Ezx[i][j];
+            if (cpml_active && (i < cpml_N || i >= hx_far)) {
+                state->psi_Ezx[i][j] = bx[nx + i] * state->psi_Ezx[i][j] + cx[nx + i] * dEdx;
+                dEdx = (dEdx / kx[nx + i]) + state->psi_Ezx[i][j];
             }
             state->Hy[i][j] += (dt / MU0) * dEdx;
 

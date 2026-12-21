@@ -1,0 +1,11 @@
+# Each test compares simulated field values with a known answer.
+function(add_emwave_physics_test target)
+  add_executable(${target} ${ARGN})
+  target_link_libraries(${target} PRIVATE emwave_core)
+  add_test(NAME ${target} COMMAND ${target})
+  # One thread each, so that `ctest -j` does not oversubscribe the machine.
+  set_tests_properties(${target} PROPERTIES ENVIRONMENT "OMP_NUM_THREADS=1")
+endfunction()
+
+add_emwave_physics_test(physics_boundary_tests test_boundary.c)
+add_emwave_physics_test(physics_cavity_tests test_cavity.c)

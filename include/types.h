@@ -55,8 +55,10 @@ typedef enum {
 /* CPML preset structure */
 typedef struct {
     const char* name;
-    double smax, kmax, amax;
-    int thick;
+    double smax;        /* peak conductivity, relative to the optimum for the cell size */
+    double kmax;        /* peak coordinate stretch */
+    double amax;        /* complex frequency shift at the inner edge [S/m] */
+    int thick;          /* layer thickness in cells */
 } CpmlPreset;
 
 /* CPML runtime state */
@@ -64,11 +66,12 @@ typedef struct {
     int enabled;
     int thickness;
     int preset_idx;
-    double sigma_max;
+    double sigma_max;   /* these three have the units of CpmlPreset */
     double kappa_max;
     double alpha_max;
     BoundaryType boundary_type;
 
+    /* Coefficients per axis: entries 0..n-1 for E nodes, n..2n-1 for H nodes */
     double* kx;
     double* bx;
     double* cx;

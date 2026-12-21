@@ -69,66 +69,29 @@ int cpml_get_preset_index(const SimulationState* state) {
     return cpml ? cpml->preset_idx : 0;
 }
 
-static int ensure_cpml_capacity(SimulationState* state, int nx, int ny) {
-    CpmlState* cpml = cpml_state(state);
-    if (!cpml) return 0;
+/* Grow the three coefficient arrays of one axis to `count` entries. */
+static int ensure_axis_capacity(double** k, double** b, double** c, int* capacity, int count) {
+    if (count <= *capacity) return 1;
 
-    if (nx > cpml->kx_capacity) {
-        double* new_ptr = (double*)realloc(cpml->kx, sizeof(double) * nx);
-        if (!new_ptr) {
-            fprintf(stderr, "Failed to allocate CPML X coefficients (kx)\n");
+    double** arrays[3] = {k, b, c};
+    for (int a = 0; a < 3; a++) {
+        double* grown = (double*)realloc(*arrays[a], sizeof(double) * (size_t)count);
+        if (!grown) {
+            fprintf(stderr, "Failed to allocate CPML coefficients\n");
             return 0;
         }
-        cpml->kx = new_ptr;
-
-        new_ptr = (double*)realloc(cpml->bx, sizeof(double) * nx);
-        if (!new_ptr) {
-            fprintf(stderr, "Failed to allocate CPML X coefficients (bx)\n");
-            return 0;
-        }
-        cpml->bx = new_ptr;
-
-        new_ptr = (double*)realloc(cpml->cx, sizeof(double) * nx);
-        if (!new_ptr) {
-            fprintf(stderr, "Failed to allocate CPML X coefficients (cx)\n");
-            return 0;
-        }
-        cpml->cx = new_ptr;
-
-        cpml->kx_capacity = nx;
+        *arrays[a] = grown;
     }
-    if (ny > cpml->ky_capacity) {
-        double* new_ptr = (double*)realloc(cpml->ky, sizeof(double) * ny);
-        if (!new_ptr) {
-            fprintf(stderr, "Failed to allocate CPML Y coefficients (ky)\n");
-            return 0;
-        }
-        cpml->ky = new_ptr;
-
-        new_ptr = (double*)realloc(cpml->by, sizeof(double) * ny);
-        if (!new_ptr) {
-            fprintf(stderr, "Failed to allocate CPML Y coefficients (by)\n");
-            return 0;
-        }
-        cpml->by = new_ptr;
-
-        new_ptr = (double*)realloc(cpml->cy, sizeof(double) * ny);
-        if (!new_ptr) {
-            fprintf(stderr, "Failed to allocate CPML Y coefficients (cy)\n");
-            return 0;
-        }
-        cpml->cy = new_ptr;
-
-        cpml->ky_capacity = ny;
-    }
+    *capacity = count;
     return 1;
 }
 
-/* CPML presets */
+/* CPML presets, from the thinnest and cheapest layer to the strongest one.
+ * Columns: name, sigma scale (see CpmlPreset), kappa_max, alpha_max [S/m], cells. */
 const CpmlPreset CPML_PRESETS[3] = {
-    {"Gentle",     1.0, 3.0, 0.03, 10},
-    {"Default",    1.2, 5.0, 0.05, 12},
-    {"Aggressive", 1.8, 6.0, 0.08, 16},
+    {"Gentle",     1.3, 5.0, 0.05, 10},
+    {"Default",    1.3, 5.0, 0.05, 12},
+    {"Aggressive", 1.0, 1.0, 0.10, 16},
 };
 
 /* Zero all CPML auxiliary fields */
@@ -141,76 +104,55 @@ void cpml_zero_psi(SimulationState* state) {
     if (state->psi_Hxy_data) memset(state->psi_Hxy_data, 0, sizeof(double) * cells);
 }
 
-/* Build CPML coefficients for given timestep */
+/* Fill the coefficients of one axis with n cells of size d.
+ * Entries 0..n-1 belong to the E nodes (position i), entries n..2n-1 to the H
+ * nodes half a cell further on (position i + 1/2). Grading both field components
+ * at their true positions is what keeps the layer matched on the Yee grid. */
+static void build_axis_coeffs(const CpmlState* cpml, int n, double d, double dt,
+                              double* k, double* b, double* c) {
+    const double order = 3.0;  /* cubic grading */
+    const double eta0 = sqrt(MU0 / EPS0);
+    const double thickness = (double)cpml->thickness;
+    /* Standard optimum for a polynomial-graded layer (Taflove & Hagness, ch. 7).
+     * It depends on the cell size, so it has to follow every grid change. */
+    const double sigma_opt = 0.8 * (order + 1.0) / (eta0 * d);
+    const double sigma_max = cpml->sigma_max * sigma_opt;
+
+    for (int idx = 0; idx < 2 * n; idx++) {
+        double pos = (idx < n) ? idx : (idx - n) + 0.5;
+        double from_wall = fmin(pos, (n - 1) - pos);
+        double depth = (thickness - from_wall) / thickness;  /* 0 at the inner edge, 1 at the wall */
+        if (depth <= 0.0) {
+            k[idx] = 1.0;
+            b[idx] = 1.0;
+            c[idx] = 0.0;
+            continue;
+        }
+        if (depth > 1.0) depth = 1.0;
+
+        double grade = pow(depth, order);
+        double sigma = sigma_max * grade;
+        double kappa = 1.0 + (cpml->kappa_max - 1.0) * grade;
+        double alpha = cpml->alpha_max * (1.0 - depth);
+
+        k[idx] = kappa;
+        b[idx] = exp(-(sigma / kappa + alpha) * dt / EPS0);
+        c[idx] = sigma * (b[idx] - 1.0) /
+                 (kappa * (sigma + kappa * alpha) + DIVISION_SAFETY_EPSILON);
+    }
+}
+
+/* Build CPML coefficients for the current grid and timestep */
 void cpml_build_coeffs(SimulationState* state) {
-    if (!state) return;
     CpmlState* cpml = cpml_state(state);
     if (!cpml) return;
 
-    double dt = state->dt;
-    int nx = state->nx;
-    int ny = state->ny;
-
-    if (!ensure_cpml_capacity(state, nx, ny)) {
+    if (!ensure_axis_capacity(&cpml->kx, &cpml->bx, &cpml->cx, &cpml->kx_capacity, 2 * state->nx) ||
+        !ensure_axis_capacity(&cpml->ky, &cpml->by, &cpml->cy, &cpml->ky_capacity, 2 * state->ny)) {
         return;
     }
-
-    const double m = 3.0;  /* cubic grading */
-
-    /* X-direction coefficients */
-    for (int i = 0; i < nx; i++) {
-        double rx = 0.0;
-
-        /* Compute fractional distance into PML region */
-        if (i < cpml->thickness) {
-            rx = (cpml->thickness - i) / (double)cpml->thickness;
-        } else if (i >= nx - cpml->thickness) {
-            rx = (i - (nx - cpml->thickness)) / (double)cpml->thickness;  /* FIXED: was -1 */
-        }
-
-        double g = rx > 0 ? pow(rx, m) : 0.0;
-        double sigma = cpml->sigma_max * g;
-        double kappa = 1.0 + (cpml->kappa_max - 1.0) * g;
-        double alpha = cpml->alpha_max * (1.0 - rx);
-
-        cpml->kx[i] = (rx > 0) ? kappa : 1.0;
-
-        if (rx > 0) {
-            cpml->bx[i] = exp(-(sigma/kappa + alpha) * dt);
-            cpml->cx[i] = (sigma * (cpml->bx[i] - 1.0)) /
-                          (kappa * (sigma + kappa*alpha) + DIVISION_SAFETY_EPSILON);
-        } else {
-            cpml->bx[i] = 1.0;
-            cpml->cx[i] = 0.0;
-        }
-    }
-
-    /* Y-direction coefficients */
-    for (int j = 0; j < ny; j++) {
-        double ry = 0.0;
-
-        if (j < cpml->thickness) {
-            ry = (cpml->thickness - j) / (double)cpml->thickness;
-        } else if (j >= ny - cpml->thickness) {
-            ry = (j - (ny - cpml->thickness)) / (double)cpml->thickness;  /* FIXED: was -1 */
-        }
-
-        double g = ry > 0 ? pow(ry, m) : 0.0;
-        double sigma = cpml->sigma_max * g;
-        double kappa = 1.0 + (cpml->kappa_max - 1.0) * g;
-        double alpha = cpml->alpha_max * (1.0 - ry);
-
-        cpml->ky[j] = (ry > 0) ? kappa : 1.0;
-
-        if (ry > 0) {
-            cpml->by[j] = exp(-(sigma/kappa + alpha) * dt);
-            cpml->cy[j] = (sigma * (cpml->by[j] - 1.0)) /
-                          (kappa * (sigma + kappa*alpha) + DIVISION_SAFETY_EPSILON);
-        } else {
-            cpml->by[j] = 1.0;
-            cpml->cy[j] = 0.0;
-        }
-    }
+    build_axis_coeffs(cpml, state->nx, state->dx, state->dt, cpml->kx, cpml->bx, cpml->cx);
+    build_axis_coeffs(cpml, state->ny, state->dy, state->dt, cpml->ky, cpml->by, cpml->cy);
 }
 
 /* Apply a CPML preset */
