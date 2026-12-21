@@ -247,13 +247,10 @@ static void render_status_badges(RenderContext* ctx,
         if (idx >= n_presets) idx = n_presets - 1;
         const CpmlPreset* preset = &CPML_PRESETS[idx];
         snprintf(line2, sizeof(line2), "Boundary: CPML (%s)", preset->name ? preset->name : "preset");
-        snprintf(line3, sizeof(line3), "Reflections: < -60 dB   Ports: %s",
-                 state->ports_on ? "On" : "Off");
     } else {
         snprintf(line2, sizeof(line2), "Boundary: Mur (1st order)");
-        snprintf(line3, sizeof(line3), "Reflections: ~ -20 dB   Ports: %s",
-                 state->ports_on ? "On" : "Off");
     }
+    snprintf(line3, sizeof(line3), "Ports: %s", state->ports_on ? "On" : "Off");
 
     int pad = 12;
     int panel_w = 260;

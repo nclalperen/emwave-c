@@ -104,7 +104,7 @@ void app_state_init(AppState& app) {
     app.sparam_f_high_hz = 0.0;
     app.sparam_f_center_hz = 0.0;
     app.sparam_bandwidth_hz = 0.0;
-    std::strncpy(app.sparam_csv_path, "sweep_results.csv", sizeof(app.sparam_csv_path));
+    std::strncpy(app.sparam_csv_path, "sweep_s21.csv", sizeof(app.sparam_csv_path));
     app.sparam_csv_path[sizeof(app.sparam_csv_path) - 1] = '\0';
     app.smith_chart_open = false;
     app.smith_show_impedance = true;

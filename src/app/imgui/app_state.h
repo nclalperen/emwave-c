@@ -220,9 +220,12 @@ struct AppState {
     std::vector<double> sparam_freq_ghz;
     std::vector<double> sparam_s21_mag;
     std::vector<double> sparam_s21_db;
+    // Empty when the loaded file has no measured S11
     std::vector<double> sparam_vswr;
     std::vector<double> sparam_s11_mag;
     std::vector<double> sparam_s11_db;
+    std::vector<double> sparam_s11_re;
+    std::vector<double> sparam_s11_im;
     bool sparam_window_open;
     bool sparam_data_loaded;
     double sparam_peak_db;

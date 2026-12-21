@@ -90,7 +90,7 @@ void draw_help_overlay(UiSession& ui) {
                 ImGui::Spacing();
                 ImGui::TextUnformatted("S-Parameters:");
                 ImGui::BulletText("Analysis menu \xE2\x86\x92 S-Parameters window");
-                ImGui::BulletText("Plots show S21, S11, and VSWR vs frequency");
+                ImGui::BulletText("Plots show S21 vs frequency, and S11 and VSWR if the file has them");
                 ImGui::BulletText("-3 dB bandwidth markers derived from peak S21");
                 ImGui::BulletText("Export enhanced CSV with VSWR and annotations");
                 ImGui::BulletText("Smith Chart window visualizes reflection coefficients");

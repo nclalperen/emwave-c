@@ -5,10 +5,20 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
-#include <cstring>
 #include <fstream>
 #include <sstream>
 #include <string>
+#include <vector>
+
+static constexpr double kPi = 3.14159265358979323846;
+
+static double magnitude_db(double mag) {
+    return 20.0 * std::log10(mag + 1e-12);
+}
+
+static double vswr_from_reflection(double mag) {
+    return (1.0 + mag) / std::max(1e-6, 1.0 - mag);
+}
 
 static void clear_sparameter_data(AppState* app) {
     if (!app) return;
@@ -17,6 +27,8 @@ static void clear_sparameter_data(AppState* app) {
     app->sparam_s21_mag.clear();
     app->sparam_s21_db.clear();
     app->sparam_s11_mag.clear();
+    app->sparam_s11_re.clear();
+    app->sparam_s11_im.clear();
     app->sparam_s11_db.clear();
     app->sparam_vswr.clear();
     app->sparam_peak_db = 0.0;
@@ -59,6 +71,44 @@ static void analyze_sparameter_bandwidth(AppState* app) {
     }
 }
 
+static std::vector<std::string> split_csv_line(const std::string& line) {
+    std::vector<std::string> fields;
+    std::stringstream ss(line);
+    std::string field;
+    while (std::getline(ss, field, ',')) {
+        size_t first = field.find_first_not_of(" \t\r");
+        size_t last = field.find_last_not_of(" \t\r");
+        fields.push_back(first == std::string::npos ? std::string()
+                                                    : field.substr(first, last - first + 1));
+    }
+    return fields;
+}
+
+/* Where each quantity is in a row; -1 when the file does not have it. */
+struct SweepColumns {
+    int freq = 0;
+    int s21_mag = 1;  // files without a header line hold frequency and |S21|
+    int s11_mag = -1;
+    int s11_re = -1;
+    int s11_im = -1;
+};
+
+static SweepColumns find_sweep_columns(const std::vector<std::string>& names) {
+    auto find = [&](const char* name) {
+        auto it = std::find(names.begin(), names.end(), name);
+        return it == names.end() ? -1 : (int)(it - names.begin());
+    };
+    SweepColumns c;
+    c.freq = find("freq_Hz");
+    c.s21_mag = find("s21_mag");
+    c.s11_mag = find("s11_mag");
+    c.s11_re = find("s11_re");
+    c.s11_im = find("s11_im");
+    return c;
+}
+
+/* Reads the CSV written by a sweep, taking only quantities the file contains.
+   Rows without numbers (below the cutoff frequency) are left out. */
 static bool load_sparameter_csv(AppState* app, const char* path) {
     if (!app || !path) return false;
     std::ifstream file(path);
@@ -66,55 +116,53 @@ static bool load_sparameter_csv(AppState* app, const char* path) {
         return false;
     }
     clear_sparameter_data(app);
+    SweepColumns col;
     std::string line;
     while (std::getline(file, line)) {
-        if (line.empty()) continue;
+        // The header is a comment when the CSV was saved from standard output
+        size_t start = line.find_first_not_of("# \t\r");
+        if (start == std::string::npos) continue;
+        if (line.compare(start, 7, "freq_Hz") == 0) {
+            col = find_sweep_columns(split_csv_line(line.substr(start)));
+            if (col.s21_mag < 0) return false;
+            continue;
+        }
         if (line[0] == '#') continue;
-        if (line.find("freq") != std::string::npos) continue;
-        std::stringstream ss(line);
-        std::string freq_str;
-        std::string s21_str;
-        if (!std::getline(ss, freq_str, ',')) continue;
-        if (!std::getline(ss, s21_str, ',')) continue;
-        double freq = std::strtod(freq_str.c_str(), nullptr);
-        double s21 = std::strtod(s21_str.c_str(), nullptr);
-        if (!std::isfinite(freq) || !std::isfinite(s21)) continue;
-        if (freq <= 0.0) continue;
-        if (s21 < 0.0) s21 = 0.0;
+
+        const std::vector<std::string> fields = split_csv_line(line);
+        auto value = [&](int column) {
+            return column < (int)fields.size() ? std::strtod(fields[column].c_str(), nullptr) : NAN;
+        };
+        const bool has_s11 = col.s11_mag >= 0;
+        const bool has_s11_phase = col.s11_re >= 0 && col.s11_im >= 0;
+        const double freq = value(col.freq);
+        const double s21 = value(col.s21_mag);
+        const double s11 = has_s11 ? value(col.s11_mag) : 0.0;
+        const double s11_re = has_s11_phase ? value(col.s11_re) : 0.0;
+        const double s11_im = has_s11_phase ? value(col.s11_im) : 0.0;
+        if (!std::isfinite(freq) || freq <= 0.0 || !std::isfinite(s21) || !std::isfinite(s11) ||
+            !std::isfinite(s11_re) || !std::isfinite(s11_im)) {
+            continue;
+        }
+
         app->sparam_freq_hz.push_back(freq);
-        app->sparam_s21_mag.push_back(s21);
+        app->sparam_freq_ghz.push_back(freq * 1e-9);
+        app->sparam_s21_mag.push_back(std::max(s21, 0.0));
+        app->sparam_s21_db.push_back(magnitude_db(std::max(s21, 0.0)));
+        if (has_s11) {
+            app->sparam_s11_mag.push_back(s11);
+            app->sparam_s11_db.push_back(magnitude_db(s11));
+            app->sparam_vswr.push_back(vswr_from_reflection(s11));
+        }
+        if (has_s11_phase) {
+            app->sparam_s11_re.push_back(s11_re);
+            app->sparam_s11_im.push_back(s11_im);
+        }
     }
-    if (app->sparam_freq_hz.empty()) {
-        app->sparam_data_loaded = false;
-        return false;
-    }
-    const double eps = 1e-12;
-    size_t count = app->sparam_freq_hz.size();
-    app->sparam_freq_ghz.resize(count);
-    app->sparam_s21_db.resize(count);
-    app->sparam_vswr.resize(count);
-    app->sparam_s11_mag.resize(count);
-    app->sparam_s11_db.resize(count);
-    for (size_t i = 0; i < count; ++i) {
-        double mag = app->sparam_s21_mag[i];
-        double mag_clamped = std::min(std::max(mag, 0.0), 0.999999);
-        app->sparam_freq_ghz[i] = app->sparam_freq_hz[i] * 1e-9;
-        double db = 20.0 * std::log10(mag + eps);
-        app->sparam_s21_db[i] = db;
-        double s11 = std::sqrt(std::max(0.0, 1.0 - (mag_clamped * mag_clamped)));
-        app->sparam_s11_mag[i] = s11;
-        app->sparam_s11_db[i] = 20.0 * std::log10(s11 + eps);
-        double vswr = (1.0 + s11) / std::max(1e-6, 1.0 - s11);
-        app->sparam_vswr[i] = vswr;
-    }
+    if (app->sparam_freq_hz.empty()) return false;
+
     analyze_sparameter_bandwidth(app);
     app->sparam_data_loaded = true;
-    std::strncpy(app->sparam_csv_path, path, sizeof(app->sparam_csv_path));
-    app->sparam_csv_path[sizeof(app->sparam_csv_path) - 1] = '\0';
-    if (app->smith_freq_index >= (int)count) {
-        app->smith_freq_index = (int)count - 1;
-        if (app->smith_freq_index < 0) app->smith_freq_index = 0;
-    }
     return true;
 }
 
@@ -171,13 +219,12 @@ static void draw_reactance_arc(double x_norm) {
     if (!solve_circle_unit_intersection(cx, cy, radius, &other)) {
         return;
     }
-    const double pi = 3.14159265358979323846;
     double theta_start = std::atan2(0.0 - cy, 1.0 - cx);
     double theta_end = std::atan2(other.y - cy, other.x - cx);
     if (x_norm > 0.0) {
-        if (theta_end < theta_start) theta_end += 2.0 * pi;
+        if (theta_end < theta_start) theta_end += 2.0 * kPi;
     } else {
-        if (theta_end > theta_start) theta_end -= 2.0 * pi;
+        if (theta_end > theta_start) theta_end -= 2.0 * kPi;
     }
     const int segments = 96;
     ImDrawList* dl = ImPlot::GetPlotDrawList();
@@ -239,25 +286,13 @@ static void draw_smith_grid(const AppState* app) {
                 1.0f);
 }
 
-static void plot_smith_reflection_data(AppState* app) {
-    const int max_samples = 1024;
-    static double gamma_r[max_samples];
-    static double gamma_i[max_samples];
-    int count = (int)app->sparam_s11_mag.size();
-    if (count <= 0) return;
-    if (count > max_samples) count = max_samples;
-    for (int i = 0; i < count; ++i) {
-        double mag = app->sparam_s11_mag[i];
-        gamma_r[i] = mag;
-        gamma_i[i] = 0.0;
-    }
-    ImPlot::PlotLine("S11", gamma_r, gamma_i, count);
-    if (app->smith_freq_index >= 0 && app->smith_freq_index < count) {
-        int idx = app->smith_freq_index;
-        ImPlot::PushStyleColor(ImPlotCol_Line, ImVec4(1, 0, 0, 1));
-        ImPlot::PlotScatter("Current", &gamma_r[idx], &gamma_i[idx], 1);
-        ImPlot::PopStyleColor();
-    }
+static void plot_smith_reflection_data(const AppState* app) {
+    const double* re = app->sparam_s11_re.data();
+    const double* im = app->sparam_s11_im.data();
+    ImPlot::PlotLine("S11", re, im, (int)app->sparam_s11_re.size());
+    ImPlot::PushStyleColor(ImPlotCol_Line, ImVec4(1, 0, 0, 1));
+    ImPlot::PlotScatter("Current", &re[app->smith_freq_index], &im[app->smith_freq_index], 1);
+    ImPlot::PopStyleColor();
 }
 
 void draw_smith_chart(AppState* app) {
@@ -267,6 +302,21 @@ void draw_smith_chart(AppState* app) {
         ImGui::End();
         return;
     }
+
+    if (app->sparam_s11_re.empty()) {
+        if (app->sparam_data_loaded) {
+            ImGui::TextUnformatted("S11 was not measured.");
+            ImGui::TextWrapped("The loaded file has no s11_re and s11_im columns, "
+                               "so there is nothing to draw on a Smith chart.");
+        } else {
+            ImGui::TextUnformatted("No S-parameter data loaded.");
+            ImGui::TextWrapped("Load a sweep in Analysis > S-Parameters to see its S11 here.");
+        }
+        ImGui::End();
+        return;
+    }
+    const int count = (int)app->sparam_s11_re.size();
+    app->smith_freq_index = std::clamp(app->smith_freq_index, 0, count - 1);
 
     ImGui::Checkbox("Impedance", &app->smith_show_impedance);
     ImGui::SameLine();
@@ -288,36 +338,20 @@ void draw_smith_chart(AppState* app) {
         ImPlot::SetupAxisLimits(ImAxis_X1, -1.1, 1.1, ImGuiCond_Always);
         ImPlot::SetupAxisLimits(ImAxis_Y1, -1.1, 1.1, ImGuiCond_Always);
         draw_smith_grid(app);
-        if (!app->sparam_s11_mag.empty()) {
-            plot_smith_reflection_data(app);
-        } else {
-            ImPlot::EndPlot();
-            ImGui::TextUnformatted("Load S-parameters to populate chart.");
-            ImGui::End();
-            return;
-        }
+        plot_smith_reflection_data(app);
         ImPlot::EndPlot();
     }
 
-    int count = (int)app->sparam_freq_hz.size();
-    if (count > 0) {
-        if (app->smith_freq_index >= count) app->smith_freq_index = count - 1;
-        if (app->smith_freq_index < 0) app->smith_freq_index = 0;
-        ImGui::Separator();
-        ImGui::TextUnformatted("Probe Frequency");
-        if (ImGui::SliderInt("##smith_freq_idx", &app->smith_freq_index, 0, count - 1)) {
-            /* slider moved */
-        }
-        int idx = app->smith_freq_index;
-        double freq_ghz = app->sparam_freq_hz[idx] * 1e-9;
-        double s11_db = app->sparam_s11_db[idx];
-        double vswr = app->sparam_vswr[idx];
-        ImGui::Text("Frequency: %.3f GHz", freq_ghz);
-        ImGui::Text("S11: %.2f dB", s11_db);
-        ImGui::Text("VSWR: %.2f", vswr);
-    } else {
-        ImGui::TextUnformatted("No S-parameter data available.");
-    }
+    ImGui::Separator();
+    ImGui::TextUnformatted("Probe Frequency");
+    ImGui::SliderInt("##smith_freq_idx", &app->smith_freq_index, 0, count - 1);
+    const int idx = app->smith_freq_index;
+    const double re = app->sparam_s11_re[idx];
+    const double im = app->sparam_s11_im[idx];
+    const double mag = std::hypot(re, im);
+    ImGui::Text("Frequency: %.3f GHz", app->sparam_freq_ghz[idx]);
+    ImGui::Text("S11: %.2f dB, %.1f deg", magnitude_db(mag), std::atan2(im, re) * 180.0 / kPi);
+    ImGui::Text("VSWR: %.2f", vswr_from_reflection(mag));
 
     ImGui::End();
 }
@@ -349,7 +383,7 @@ void draw_sparameter_window(AppState* app) {
     if (!app->sparam_data_loaded || app->sparam_freq_hz.empty()) {
         ImGui::Separator();
         ImGui::TextUnformatted("No S-parameter data loaded.");
-        ImGui::TextWrapped("Run CLI sweep to generate sweep_results.csv, then load it here.");
+        ImGui::TextWrapped("Run a sweep with emwave_cli (--run-mode=sweep) to generate sweep_s21.csv, then load it here.");
         ImGui::End();
         return;
     }
@@ -357,8 +391,7 @@ void draw_sparameter_window(AppState* app) {
     const int count = (int)app->sparam_freq_hz.size();
     const double* freq_ghz = app->sparam_freq_ghz.data();
     const double* s21_db = app->sparam_s21_db.data();
-    const double* s11_db = app->sparam_s11_db.data();
-    const double* vswr = app->sparam_vswr.data();
+    const bool has_s11 = !app->sparam_s11_mag.empty();
 
     ImGui::Separator();
     if (ImPlot::BeginPlot("S21 - Transmission", ImVec2(-1, 260))) {
@@ -392,10 +425,15 @@ void draw_sparameter_window(AppState* app) {
         ImPlot::EndPlot();
     }
 
-    if (ImPlot::BeginPlot("S11 - Reflection", ImVec2(-1, 220))) {
+    if (!has_s11) {
+        ImGui::TextUnformatted("S11 and VSWR were not measured.");
+        ImGui::TextWrapped("The loaded file has no s11 columns.");
+    }
+
+    if (has_s11 && ImPlot::BeginPlot("S11 - Reflection", ImVec2(-1, 220))) {
         ImPlot::SetupAxis(ImAxis_X1, "Frequency (GHz)");
         ImPlot::SetupAxis(ImAxis_Y1, "S11 (dB)");
-        ImPlot::PlotLine("S11", freq_ghz, s11_db, count);
+        ImPlot::PlotLine("S11", freq_ghz, app->sparam_s11_db.data(), count);
         double match_line = -10.0;
         ImPlot::PushStyleColor(ImPlotCol_Line, ImVec4(1, 1, 0, 1));
         ImPlot::PlotInfLines("-10 dB", &match_line, 1, ImPlotInfLinesFlags_Horizontal);
@@ -403,11 +441,11 @@ void draw_sparameter_window(AppState* app) {
         ImPlot::EndPlot();
     }
 
-    if (ImPlot::BeginPlot("VSWR", ImVec2(-1, 160))) {
+    if (has_s11 && ImPlot::BeginPlot("VSWR", ImVec2(-1, 160))) {
         ImPlot::SetupAxis(ImAxis_X1, "Frequency (GHz)");
         ImPlot::SetupAxis(ImAxis_Y1, "VSWR");
         ImPlot::SetupAxisLimits(ImAxis_Y1, 1.0, 5.0, ImGuiCond_Always);
-        ImPlot::PlotLine("VSWR", freq_ghz, vswr, count);
+        ImPlot::PlotLine("VSWR", freq_ghz, app->sparam_vswr.data(), count);
         double vswr_limit = 2.0;
         ImPlot::PushStyleColor(ImPlotCol_Line, ImVec4(1, 0.5f, 0, 1));
         ImPlot::PlotInfLines("VSWR=2", &vswr_limit, 1, ImPlotInfLinesFlags_Horizontal);
