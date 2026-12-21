@@ -11,6 +11,15 @@ add_test(NAME cli_sweep_refuses_unusable_scene
   COMMAND ${CMAKE_COMMAND}
     -DCLI=$<TARGET_FILE:emwave_cli>
     -DCONFIG=${CMAKE_CURRENT_SOURCE_DIR}/open_space.json
+    "-DREASON=Port 1 .*not between two metal walls"
+    -P ${CMAKE_CURRENT_SOURCE_DIR}/check_sweep_refused.cmake
+  WORKING_DIRECTORY "${EMWAVE_TEST_TMP_DIR}")
+
+add_test(NAME cli_sweep_refuses_unstable_scene
+  COMMAND ${CMAKE_COMMAND}
+    -DCLI=$<TARGET_FILE:emwave_cli>
+    -DCONFIG=${CMAKE_CURRENT_SOURCE_DIR}/unstable_guide.json
+    "-DREASON=the fields grew without limit"
     -P ${CMAKE_CURRENT_SOURCE_DIR}/check_sweep_refused.cmake
   WORKING_DIRECTORY "${EMWAVE_TEST_TMP_DIR}")
 

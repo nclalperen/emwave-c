@@ -211,8 +211,21 @@ static double update_sparams(const SParamRecorder* rec, const SimulationState* s
     return change;
 }
 
+/* A field that has blown up leaves infinities or nan in the recorded sums. */
+static int recording_is_finite(const SParamRecorder* rec) {
+    for (int k = 0; k < MAX_PORTS * rec->count; ++k) {
+        const PortMode* m = &rec->modes[k];
+        if (!isfinite(m->V.re) || !isfinite(m->V.im) ||
+            !isfinite(m->I.re) || !isfinite(m->I.im)) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
 /* Step until the fields have died down, or up to max_steps with a warning.
- * Leaves the S-parameters in result[] and returns the number of steps taken. */
+ * Leaves the S-parameters in result[] and returns the number of steps taken,
+ * or 0 if the simulation is unstable. */
 static int run_until_settled(const SimulationConfig* cfg, SimulationState* sim,
                              SimulationRunner* runner, SParamRecorder* rec,
                              double pulse_end, int max_steps, SParameters* result) {
@@ -234,12 +247,18 @@ static int run_until_settled(const SimulationConfig* cfg, SimulationState* sim,
         recent_peak = 0.0;
         if (step < next_check) continue;
         next_check = step + step / 4;
+        if (!recording_is_finite(rec)) break;
         if (update_sparams(rec, sim, result) < SWEEP_SETTLE_TOLERANCE && faded) {
             fprintf(stderr, "Fields died down after %d steps\n", step);
             return step;
         }
     }
 
+    if (!recording_is_finite(rec)) {
+        fprintf(stderr, "Error: the fields grew without limit, so there are no results. "
+                        "The scene is unstable; check for epsr below 1.\n");
+        return 0;
+    }
     update_sparams(rec, sim, result);
     fprintf(stderr,
             "Warning: stopped at the limit of %d steps before the fields died down; "
@@ -292,6 +311,7 @@ static int run_sweep_mode(const SimulationConfig* cfg, SimulationState* sim,
     *out_steps = run_until_settled(cfg, sim, runner, &rec, pulse_end, max_steps, result);
     sparam_recorder_free(&rec);
     simulation_runner_flush(runner);
+    if (*out_steps == 0) return 0;
 
     FILE* sweep_csv = fopen("sweep_s21.csv", "w");
     if (sweep_csv) {
