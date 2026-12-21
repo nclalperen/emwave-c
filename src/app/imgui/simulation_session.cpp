@@ -6,12 +6,29 @@
 #include "analysis.h"
 #include "fdtd_core.h"
 #include "config_loader.h"
+#include "expr.h"
 
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <string>
+
+/* Copy the sources. Each simulation owns and frees its compiled formulas, so
+ * the copy gets its own instead of sharing the pointer. */
+static void clone_sources(Source* dst, const Source* src) {
+    for (int k = 0; k < MAX_SRC; ++k) {
+        expr_free((ExprProgram*)dst[k].expr_program);
+        dst[k] = src[k];
+        dst[k].expr_program = nullptr;
+        if (!src[k].expr_program) continue;
+        ExprProgram* program = nullptr;
+        char errbuf[128];
+        if (expr_compile(src[k].expr_text, &program, errbuf, (int)sizeof(errbuf))) {
+            dst[k].expr_program = program;
+        }
+    }
+}
 
 SimulationState* clone_simulation_state(const SimulationState* src) {
     if (!src) return nullptr;
@@ -33,10 +50,13 @@ SimulationState* clone_simulation_state(const SimulationState* src) {
     copy_buf(dst->sigma_map_data, src->sigma_map_data, sizeof(double) * nxy);
     copy_buf(dst->tag_grid_data, src->tag_grid_data, sizeof(unsigned char) * nxy);
     dst->timestep = src->timestep;
+    dst->dx = src->dx;
+    dst->dy = src->dy;
+    dst->dt = src->dt;
     dst->freq = src->freq;
     dst->step_Ez_absmax = src->step_Ez_absmax;
     dst->ports_on = src->ports_on;
-    std::memcpy(dst->sources, src->sources, sizeof(dst->sources));
+    clone_sources(dst->sources, src->sources);
     for (int i = 0; i < MAX_PORTS; ++i) {
         dst->ports[i].active = src->ports[i].active;
         dst->ports[i].head = src->ports[i].head;
