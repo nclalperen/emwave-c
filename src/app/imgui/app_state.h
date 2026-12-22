@@ -399,7 +399,10 @@ struct UiSession {
     LayoutPreset current_layout = LAYOUT_POWER_USER;
     bool layout_dirty = false;
     bool layout_load_requested = false;
-    bool layout_loaded = false;  // since the last frame
+    bool viewport_to_middle = true;  // at the start, and after a layout that does not place the Viewport
+    ImGuiID dockspace_id = 0;
+    std::vector<ImGuiID> tabs_to_front;  // of a loaded layout, one frame later
+    bool layout_just_loaded = false;
     bool layout_initialized = false;
     bool has_saved_layout = false;
     ThemePreset current_theme = THEME_PRESET_DARK_PRO;

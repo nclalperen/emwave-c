@@ -328,6 +328,9 @@ void draw_material_legend(AppState* app,
             wizard->cfg.material_rect_count = idx + 1;
             apply_wizard_materials_to_sim(*wizard, bootstrap, sim);
             app->selected_block = idx;
+            // The filter on another material would hide the new block
+            const Material* filter = material_library_get_by_id(app->selected_material_id);
+            if (!rect_matches_material(r, filter)) app->filter_blocks_by_material = false;
             ui_log_add(app, "Added block #%d from %s", idx, mat->name);
         }
         if (!can_add) ImGui::EndDisabled();

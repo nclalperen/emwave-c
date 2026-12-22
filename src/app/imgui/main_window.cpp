@@ -45,6 +45,7 @@ static ImGuiID draw_dock_host(UiSession& ui) {
     ImGui::PopStyleVar(3);
 
     ImGuiID dockspace_id = ImGui::GetID("MainDockSpace");
+    ui.dockspace_id = dockspace_id;
 
     if (!ui.layout_initialized && !ui.has_saved_layout) {
         ui.layout_dirty = true;
@@ -70,11 +71,9 @@ static void draw_viewport_window(UiSession& ui, ImGuiID dockspace_id) {
     ImGuiWindowFlags viewport_flags = ImGuiWindowFlags_NoScrollbar |
                                           ImGuiWindowFlags_NoScrollWithMouse |
                                           ImGuiWindowFlags_NoCollapse |
-                                          ImGuiWindowFlags_NoSavedSettings |
                                           ImGuiWindowFlags_NoBackground;
-    // A saved layout does not name this panel, so after loading one it goes back to the middle
-    ImGui::SetNextWindowDockID(dockspace_id, ui.layout_loaded ? ImGuiCond_Always : ImGuiCond_FirstUseEver);
-    ui.layout_loaded = false;
+    ImGui::SetNextWindowDockID(dockspace_id, ui.viewport_to_middle ? ImGuiCond_Always : ImGuiCond_FirstUseEver);
+    ui.viewport_to_middle = false;
     if (ImGui::Begin("Viewport", nullptr, viewport_flags)) {
         ImVec2 win_pos = ImGui::GetWindowPos();
         ImVec2 content_min = ImGui::GetWindowContentRegionMin();
@@ -164,7 +163,15 @@ static void draw_toolbar_window(UiSession& ui, ImGuiID dockspace_id) {
                 ui_log_add(&app, "Region tool: cancelled.");
             }
         }
-        if (IconButton(ICON_SNAP, "Probes", app.show_probes_panel)) app.show_probes_panel = !app.show_probes_panel;
+        const ImGuiWindow* probes = ImGui::FindWindowByName("Probes");
+        bool probes_behind = app.show_probes_panel && probes && probes->DockIsActive && !probes->DockTabIsVisible;
+        if (IconButton(ICON_SNAP, "Probes", app.show_probes_panel && !probes_behind)) {
+            if (probes_behind) {
+                ImGui::SetWindowFocus("Probes");  // brings its tab to the front
+            } else {
+                app.show_probes_panel = !app.show_probes_panel;
+            }
+        }
         if (IconButton(ICON_PAINT, "Paint mode", ui.paint_mode)) toggle_paint_mode(ui);
         if (IconButton(ICON_RESET_VIEW, "Reset View")) reset_all_views(ui);
         if (IconButton(ICON_LAYOUT, "Layout presets")) ImGui::OpenPopup("LayoutPresets");
@@ -177,6 +184,18 @@ static void draw_toolbar_window(UiSession& ui, ImGuiID dockspace_id) {
         ImGui::PopStyleVar(2);
     }
     ImGui::End();
+}
+
+static void bring_tabs_to_front(const std::vector<ImGuiID>& tabs) {
+    for (ImGuiID tab : tabs) {
+        for (ImGuiWindow* w : ImGui::GetCurrentContext()->Windows) {
+            if (w->TabId == tab && w->WasActive) {
+                ImGui::FocusWindow(w);
+                break;
+            }
+        }
+    }
+    if (!tabs.empty()) ImGui::FocusWindow(nullptr);
 }
 
 static void draw_panel_windows(UiSession& ui) {
@@ -304,6 +323,10 @@ static void draw_status_bar(UiSession& ui) {
 
 void draw_main_window(UiSession& ui) {
     AppState& app = ui.app;
+    std::vector<ImGuiID> tabs_to_front;
+    if (!ui.layout_just_loaded) tabs_to_front.swap(ui.tabs_to_front);  // the panels have to open first
+    ui.layout_just_loaded = false;
+    bring_tabs_to_front(tabs_to_front);
     ImGuiID dockspace_id = draw_dock_host(ui);
     draw_viewport_window(ui, dockspace_id);
     draw_toolbar_window(ui, dockspace_id);
