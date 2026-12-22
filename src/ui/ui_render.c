@@ -806,10 +806,17 @@ void render_info_panel(RenderContext* ctx, const SimulationState* state, const U
     for (int i = 0; i < 8; ++i) {
         label_tex[i].tex = render_text(ctx, labels[i], theme->info_label, &label_tex[i].w, &label_tex[i].h);
         if (label_tex[i].w > max_label_w) max_label_w = label_tex[i].w;
-        value_tex[i].tex = render_text(ctx, values[i], accent, &value_tex[i].w, &value_tex[i].h);
     }
 
     int base_x = layout->properties_panel.x + 16;
+    /* Long values go on in a second line instead of running under the colour bar. */
+    int value_w = layout->colorbar.x - 8 - (base_x + max_label_w + 12);
+    if (value_w < 90) value_w = 4096;  /* too narrow a panel to break them well */
+    for (int i = 0; i < 8; ++i) {
+        value_tex[i].tex = render_text_wrapped(ctx, values[i], accent, (unsigned int)value_w,
+                                               &value_tex[i].w, &value_tex[i].h);
+    }
+
     int base_y = layout->properties_panel.y + 16;
     int cursor_y = base_y;
     const int line_gap = 6;
@@ -982,7 +989,13 @@ int save_screenshot(RenderContext* ctx, const char* filename) {
     SDL_GetRendererOutputSize(ctx->renderer, &w, &h);
     SDL_Surface* surface = SDL_CreateRGBSurfaceWithFormat(0, w, h, 24, SDL_PIXELFORMAT_RGB24);
     if (!surface) return 0;
-    if (SDL_RenderReadPixels(ctx->renderer, NULL, surface->format->format, surface->pixels, surface->pitch) != 0) {
+    /* With the scaling on, SDL reads only the centred layout and not the window around it. */
+    int logical_w = 0, logical_h = 0;
+    SDL_RenderGetLogicalSize(ctx->renderer, &logical_w, &logical_h);
+    if (logical_w > 0 && logical_h > 0) SDL_RenderSetLogicalSize(ctx->renderer, 0, 0);
+    int failed = SDL_RenderReadPixels(ctx->renderer, NULL, surface->format->format, surface->pixels, surface->pitch);
+    if (logical_w > 0 && logical_h > 0) SDL_RenderSetLogicalSize(ctx->renderer, logical_w, logical_h);
+    if (failed) {
         SDL_FreeSurface(surface);
         return 0;
     }
