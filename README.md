@@ -9,8 +9,8 @@
 
 emwave-c solves Maxwell's equations on a 2D Yee grid using the finite-difference
 time-domain (FDTD) method and renders the field live at interactive frame rates.
-You can paint materials onto the grid, drop sources, place probes and ports, and
-watch waves propagate, reflect, and interfere in real time — or run the same
+You can paint materials onto the grid, drop sources, follow the field at a probe,
+and watch waves propagate, reflect, and interfere in real time — or run the same
 scenes headlessly from the command line to script S-parameter sweeps.
 
 ![emwave-c demo](recordings/manual_test.gif)
@@ -68,9 +68,11 @@ cmake --build build -j
 
 ### Windows (Visual Studio + vcpkg)
 
-You need Visual Studio with the "Desktop development with C++" workload, and
+You need Git, a current [CMake](https://cmake.org/download/), Visual Studio with
+the "Desktop development with C++" workload, and
 [vcpkg](https://learn.microsoft.com/vcpkg/get_started/get-started) with
-`VCPKG_ROOT` set to its folder. The first configure builds SDL2 and SDL2_ttf.
+`VCPKG_ROOT` set to its folder. `git` and `cmake` have to be on your `PATH`.
+The first configure builds SDL2 and SDL2_ttf.
 
 ```powershell
 cmake -S . -B build -DCMAKE_TOOLCHAIN_FILE="$env:VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake" -DVCPKG_TARGET_TRIPLET=x64-windows
@@ -80,8 +82,7 @@ cmake --build build --config Release --parallel
 
 The Dear ImGui front-end is built along with it:
 `.\build\Release\emwave_imgui.exe`. MSYS2 instructions are in
-[`docs/README.md`](docs/README.md#windows-msys2), troubleshooting in
-[`docs/BUILDING_WINDOWS.md`](docs/BUILDING_WINDOWS.md).
+[`docs/README.md`](docs/README.md#windows-msys2).
 
 ### Headless runs and S-parameter sweeps
 

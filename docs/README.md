@@ -11,7 +11,7 @@ Real-time 2D finite-difference time-domain (FDTD) electromagnetic simulator writ
 Run all commands from the root of the repository, cloned with `git clone --recurse-submodules` (in an existing clone: `git submodule update --init`).
 
 ### Windows (Visual Studio + vcpkg)
-Install Visual Studio with the "Desktop development with C++" workload, and [vcpkg](https://learn.microsoft.com/vcpkg/get_started/get-started) with `VCPKG_ROOT` set to its folder. Then:
+Install Git, a current [CMake](https://cmake.org/download/), Visual Studio with the "Desktop development with C++" workload, and [vcpkg](https://learn.microsoft.com/vcpkg/get_started/get-started) with `VCPKG_ROOT` set to its folder. `git` and `cmake` have to be on your `PATH`. Then:
 ```powershell
 cmake -S . -B build -DCMAKE_TOOLCHAIN_FILE="$env:VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake" -DVCPKG_TARGET_TRIPLET=x64-windows
 cmake --build build --config Release --parallel
@@ -43,8 +43,6 @@ cmake --build build -j
 ./build/emwave
 ```
 macOS users can substitute Homebrew (`brew install cmake ninja sdl2 sdl2_ttf`) with the same CMake invocation.
-
-For deeper troubleshooting on Windows, see `BUILDING_WINDOWS.md`.
 
 ## Detailed build notes
 
@@ -112,7 +110,7 @@ After building, launch from the project root, where the front-ends find `configs
   ./build/emwave --config configs/waveguide.json --boundary=mur
   ```
 - Output artifacts, written to the folder you start the program from:
-  - `probe.txt` - probe samples for each timestep, when probe logging is on (`G` in the SDL front-end, `--probe-log=probe.txt` on the command line).
+  - `probe.txt` - probe samples for each timestep, when probe logging is on: press `G` in `emwave`, or start `emwave_cli` with `--probe-log=probe.txt`. In `emwave` that flag only sets the file name; logging still starts with `G`.
   - `scope_fft.csv` (`F3` in the SDL front-end) / `fft_export.csv` (export button in the ImGui FFT pane) - spectrum of the scope.
   - `sweep_s21.csv` - S21 and S11 from an `emwave_cli` sweep.
 
@@ -124,7 +122,7 @@ After building, launch from the project root, where the front-ends find `configs
 - `T` cycles source types (CW, Gaussian, Ricker). The bottom timeline tray hosts sliders for frequency and steps/frame for precise control.
 - `L` toggles the on-screen legend; `H` freezes the color scale; `J` freezes the scope scale; `S` toggles S-parameter ports.
 - `[` `]` shrink/grow the left toolbox column, `,` `.` resize the right-side properties column.
-- `-`/`=` change the height of the bottom timeline/scope tray, and `\` toggles whether the scope docks in that tray or lives in the properties column.
+- `-`/`=` change the height of the bottom timeline/scope tray, and `\` toggles whether the scope docks in that tray or lives in the properties column. At the default height the tray has no room for the scope, so it disappears there until you press `=` three times.
 - `B` flips between dark and light UI themes; `V` (Shift+V reverses) cycles the accent palettes, and `K` (Shift+K reverses) cycles the field colormap (classic, viridis-style, plasma-style).
 - `F1` shows the in-app help overlay with a condensed keyboard cheat sheet.
 
