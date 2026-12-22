@@ -65,6 +65,11 @@ double render_field_channel_heatmap(RenderContext* ctx,
                                    double vmax,
                                    double color_scale,
                                     bool* out_not_available);
+/* Size of the wave in one view, to use as vmax: 99.5% of the cells stay below it. Not simply
+   the largest value, because that sits at the source and would leave the wave dark. At least
+   a twentieth of the largest, for the first steps, when the wave covers only a few cells.
+   0 if the field is empty. */
+double render_field_channel_size(const SimulationState* state, FieldChannel channel);
 void render_sources(RenderContext* ctx, const Source* sources);
 void render_block_outlines(RenderContext* ctx, const SimulationState* state);
 void render_colorbar(RenderContext* ctx, const RenderLayout* layout,

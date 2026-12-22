@@ -103,7 +103,9 @@ static SDL_Surface* composer_render_field_surface(AppState* app,
         render->offset_y = vp_offset.y;
     }
 
-    double vmax = sim->step_Ez_absmax;
+    double vmax = viz_has_own_scale(vp.viz_mode)
+                      ? render_field_channel_size(sim, (FieldChannel)vp.viz_mode)
+                      : sim->step_Ez_absmax;
     if (vmax <= 0.0) vmax = 1.0;
     bool channel_na = false;
     switch (vp.viz_mode) {
