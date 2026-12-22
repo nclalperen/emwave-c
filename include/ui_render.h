@@ -89,6 +89,9 @@ int save_screenshot(RenderContext* ctx, const char* filename);
 void ui_render_set_theme(ThemeMode mode, int accent_index);
 void ui_render_set_colormap(ColorMapMode mode);
 
+/* Colour at t in [0, 1]. For a signed field, 0.5 is zero, 1 the largest plus, 0 the largest minus. */
+SDL_Color ui_render_colormap_color(ColorMapMode mode, double t);
+
 #ifdef __cplusplus
 }
 #endif

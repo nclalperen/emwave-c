@@ -198,11 +198,26 @@ static SDL_Color colormap_for_mode(ColorMapMode mode, double t) {
     }
 }
 
+SDL_Color ui_render_colormap_color(ColorMapMode mode, double t) {
+    return colormap_for_mode(mode, t);
+}
+
+/* Zero is dark and both ends are bright, so only the wave stands out.
+   Most of the brightness comes early, because a wave is weak away from its source.
+   Each channel only rises with the size, so the colour never gets darker, however it is rounded. */
 static SDL_Color colormap_classic(double t) {
-    double r = clampd(4.0 * (t - 0.25), 0.0, 1.0);
-    double g = clampd(4.0 * fabs(t - 0.5) - 1.0, 0.0, 1.0);
-    double b = clampd(4.0 * (0.75 - t), 0.0, 1.0);
-    SDL_Color c = { (Uint8)(r * 255.0), (Uint8)(g * 255.0), (Uint8)(b * 255.0), 255 };
+    const double early = 0.15;
+    double size = 2.0 * fabs(t - 0.5);
+    double low = clampd(size / early, 0.0, 1.0);
+    double high = clampd((size - early) / (1.0 - early), 0.0, 1.0);
+    SDL_Color c = {0, 0, 0, 255};
+    if (t > 0.5) { /* red, then yellow */
+        c.r = (Uint8)(255.0 * low);
+        c.g = (Uint8)(255.0 * high);
+    } else { /* blue, then light blue */
+        c.g = (Uint8)(255.0 * (0.35 * low + 0.65 * high));
+        c.b = (Uint8)(255.0 * low);
+    }
     return c;
 }
 

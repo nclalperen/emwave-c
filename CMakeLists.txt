@@ -161,6 +161,16 @@ add_executable(render_layout_test
 )
 target_include_directories(render_layout_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/include")
 
+if (EMWAVE_UI_AVAILABLE)
+    add_executable(colormap_test
+        src/ui/colormap_test.c
+        ${EMWAVE_UI_SOURCES}
+    )
+    target_compile_definitions(colormap_test PRIVATE SDL_MAIN_HANDLED)
+    target_link_libraries(colormap_test PRIVATE emwave_core SDL2::SDL2 SDL2_ttf::SDL2_ttf)
+    add_test(NAME colormap_test COMMAND colormap_test)
+endif()
+
 # Link OpenMP if available
 if(OpenMP_C_FOUND)
     if(MSVC)
