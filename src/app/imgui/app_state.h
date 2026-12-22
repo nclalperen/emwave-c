@@ -183,7 +183,6 @@ struct AppState {
     bool show_log_panel;
     bool show_expression_panel;
     bool show_scenes_panel;
-    bool show_grid_overlay;
     int theme_preset;
     ImVec4 accent_color;
     /* Simple log buffer */
@@ -228,7 +227,6 @@ struct AppState {
     bool filter_blocks_by_material;
     bool auto_filter_blocks_on_select;
     bool highlight_blocks_by_material;
-    int visualization_mode;   // 0=Field,1=Material,2=Overlay
     bool show_material_outlines;
     float material_overlay_alpha;
     std::vector<double> sparam_freq_hz;
@@ -400,6 +398,8 @@ struct UiSession {
     // Layout and theme
     LayoutPreset current_layout = LAYOUT_POWER_USER;
     bool layout_dirty = false;
+    bool layout_load_requested = false;
+    bool layout_loaded = false;  // since the last frame
     bool layout_initialized = false;
     bool has_saved_layout = false;
     ThemePreset current_theme = THEME_PRESET_DARK_PRO;

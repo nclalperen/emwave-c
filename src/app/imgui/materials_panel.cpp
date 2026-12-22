@@ -290,7 +290,7 @@ void draw_material_legend(AppState* app,
         ImGui::SameLine();
 
         bool row_selected = (app->selected_material_id == mat->id);
-        if (ImGui::Selectable(mat->name, row_selected, ImGuiSelectableFlags_SpanAvailWidth)) {
+        if (ImGui::Selectable(mat->name, row_selected, ImGuiSelectableFlags_SpanAvailWidth | ImGuiSelectableFlags_AllowOverlap)) {
             app->selected_material_id = mat->id;
             if (app->auto_filter_blocks_on_select) {
                 app->filter_blocks_by_material = true;
@@ -303,7 +303,7 @@ void draw_material_legend(AppState* app,
             }
         }
 
-        ImGui::SameLine(170.0f);
+        ImGui::SameLine(140.0f);
         if (mat->type == MAT_TYPE_PEC) {
             ImGui::TextDisabled("PEC");
         } else if (mat->type == MAT_TYPE_PMC) {
@@ -553,10 +553,7 @@ void draw_blocks_panel(WizardState& wizard,
         for (int i = 0; i < wizard.cfg.material_rect_count; ++i) {
             MaterialRectSpec& r = wizard.cfg.material_rects[i];
             if (app && app->filter_blocks_by_material && selected_mat) {
-                if (!rect_matches_material(r, selected_mat)) {
-                    ImGui::PopID();
-                    continue;
-                }
+                if (!rect_matches_material(r, selected_mat)) continue;
             }
             ImGui::PushID(i);
             bool tree_open = ImGui::CollapsingHeader("", ImGuiTreeNodeFlags_DefaultOpen);

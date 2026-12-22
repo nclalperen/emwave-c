@@ -144,6 +144,12 @@ static void draw_frame(UiSession& ui) {
     AppState& app = ui.app;
     SDL_Renderer* renderer = ui.render->renderer;
 
+    if (ui.layout_load_requested) {
+        ui.layout_load_requested = false;
+        ui.layout_loaded = std::filesystem::exists("custom_layout.ini");
+        if (ui.layout_loaded) ImGui::LoadIniSettingsFromDisk("custom_layout.ini");
+        ui_log_add(&app, ui.layout_loaded ? "Layout loaded: custom_layout.ini" : "No saved layout: custom_layout.ini");
+    }
     ImGui_ImplSDL2_NewFrame();
     ImGui_ImplSDLRenderer2_NewFrame();
     ImGui::NewFrame();

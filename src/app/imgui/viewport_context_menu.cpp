@@ -80,7 +80,8 @@ void draw_viewport_context_menu(UiSession& ui, ViewportInstance* active_vp, int 
             if (app.viewport_valid && sim && active_vp) {
                 float fit_scale_x = active_vp->size.x / (float)sim->nx;
                 float fit_scale_y = active_vp->size.y / (float)sim->ny;
-                float fit_zoom = std::max(0.5f, std::min(fit_scale_x, fit_scale_y));
+                // The field is drawn at whole steps only: take the largest that shows all of it
+                float fit_zoom = std::max(1.0f, std::floor(std::min(fit_scale_x, fit_scale_y)));
                 active_vp->zoom = fit_zoom;
                 active_scale = (int)std::lround(fit_zoom);
                 if (active_scale < 1) active_scale = 1;

@@ -225,7 +225,7 @@ void draw_sources_panel(SimulationState* sim, WizardState& wizard, AppState* app
                           i,
                           source_type_label(spec.type));
             bool selected = (app->selected_source == i);
-            if (ImGui::Selectable(label, selected)) {
+            if (ImGui::Selectable(label, selected, ImGuiSelectableFlags_AllowOverlap)) {
                 app->selected_source = i;
             }
             ImGui::SameLine();

@@ -33,6 +33,32 @@ static void zoom_viewport(UiSession& ui, ViewportInstance* vp, int scale, float 
     show_zoom_hud(&ui.app, vp->zoom);
 }
 
+void toggle_paint_mode(UiSession& ui) {
+    ui.paint_mode = !ui.paint_mode;
+    ui_log_add(&ui.app, "Paint mode: %s", ui.paint_mode ? "ON" : "OFF");
+}
+
+/* For the menu and the panels: the mouse crosses other viewports on its way there, so the active one
+ * is not always the one the user looks at. */
+void show_grid_in_all_views(AppState* app, bool show) {
+    for (ViewportInstance& vp : app->viewports) vp.show_grid = show;
+}
+
+/* Every viewport back to the default zoom, without a pan. */
+void reset_all_views(UiSession& ui) {
+    AppState& app = ui.app;
+    if (!app.viewport_valid || !ui.sim) return;
+    int scale = (int)std::lround(kDefaultViewportZoom);
+    for (int i = 0; i < 4; ++i) {
+        if (!app.viewports[i].valid) continue;
+        reset_view_transform(&app.viewports[i], ui.render, ui.sim, &scale, kDefaultViewportZoom);
+    }
+    ui.scale = scale;
+    show_zoom_hud(&app, kDefaultViewportZoom);
+    app.hud_pan_value = ImVec2(0.0f, 0.0f);
+    app.hud_pan_timer = 1.0f;
+}
+
 /* Shortcuts that work regardless of ImGui focus; returns true when handled. */
 static bool handle_global_shortcut(UiSession& ui, SDL_Keycode key) {
     AppState& app = ui.app;
@@ -195,25 +221,7 @@ static void handle_context_shortcut(UiSession& ui, SDL_Keycode key) {
         case SDLK_0:
         case SDLK_HOME:
             if ((mod & KMOD_CTRL) || key == SDLK_HOME) {
-                if (app.viewport_valid && sim && active_vp) {
-                    for (int i = 0; i < 4; ++i) {
-                        if (!app.viewports[i].valid) continue;
-                        int tmp_scale = (int)std::lround(kDefaultViewportZoom);
-                        if (tmp_scale < 1) tmp_scale = 1;
-                        reset_view_transform(&app.viewports[i],
-                                             render,
-                                             sim,
-                                             &tmp_scale,
-                                             kDefaultViewportZoom);
-                    }
-                    active_scale = (int)std::lround(kDefaultViewportZoom);
-                    if (active_scale < 1) active_scale = 1;
-                    ui.scale = active_scale;
-                    app.hud_zoom_value = kDefaultViewportZoom;
-                    app.hud_pan_value = ImVec2(0.0f, 0.0f);
-                    app.hud_zoom_timer = 1.0f;
-                    app.hud_pan_timer = 1.0f;
-                }
+                reset_all_views(ui);
                 break;
             }
             break;
@@ -394,8 +402,7 @@ static void handle_context_shortcut(UiSession& ui, SDL_Keycode key) {
         // Material painting mode
         case SDLK_m:
         case SDLK_u:
-            ui.paint_mode = !ui.paint_mode;
-            ui_log_add(&app, "Paint mode: %s", ui.paint_mode ? "ON" : "OFF");
+            toggle_paint_mode(ui);
             break;
         case SDLK_i:
             if (ui.paint_mode && ui.paint_material_id < 0) {
@@ -449,16 +456,25 @@ static void handle_context_shortcut(UiSession& ui, SDL_Keycode key) {
 
         // Grid overlay
         case SDLK_g:
-            app.show_grid_overlay = !app.show_grid_overlay;
-            ui_log_add(&app, "Grid overlay: %s",
-                       app.show_grid_overlay ? "ON" : "OFF");
+            if (active_vp) {
+                active_vp->show_grid = !active_vp->show_grid;
+                ui_log_add(&app, "Grid overlay: %s", active_vp->show_grid ? "ON" : "OFF");
+            }
             break;
         case SDLK_e: {
-            app.visualization_mode = (app.visualization_mode + 1) % 3;
-            const char* mode_names[] = {"Field", "Material", "Overlay"};
-            int vm = app.visualization_mode;
-            if (vm < 0 || vm > 2) vm = 0;
-            ui_log_add(&app, "View mode: %s", mode_names[vm]);
+            // Field -> Material -> Overlay -> Field, as "Channel" in the Cfg box
+            if (!active_vp) break;
+            const char* name = "Field (Ez)";
+            if (active_vp->viz_mode == VIEWPORT_VIZ_OVERLAY) {
+                active_vp->viz_mode = VIEWPORT_VIZ_EZ;
+            } else if (active_vp->viz_mode == VIEWPORT_VIZ_MATERIAL) {
+                active_vp->viz_mode = VIEWPORT_VIZ_OVERLAY;
+                name = "Overlay";
+            } else {
+                active_vp->viz_mode = VIEWPORT_VIZ_MATERIAL;
+                name = "Material";
+            }
+            ui_log_add(&app, "View mode: %s", name);
             break;
         }
 

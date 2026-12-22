@@ -2,6 +2,7 @@
 
 #include "composer.h"
 #include "help_overlay.h"
+#include "input_keyboard.h"
 #include "layout_theme.h"
 #include "materials_panel.h"
 #include "measurements.h"
@@ -63,14 +64,17 @@ static ImGuiID draw_dock_host(UiSession& ui) {
 }
 
 /* The panel of the field. draw_viewport_overlay() fills it later in the frame, when the picture is ready. */
-static void draw_viewport_window(AppState& app, ImGuiID dockspace_id) {
+static void draw_viewport_window(UiSession& ui, ImGuiID dockspace_id) {
+    AppState& app = ui.app;
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
     ImGuiWindowFlags viewport_flags = ImGuiWindowFlags_NoScrollbar |
                                           ImGuiWindowFlags_NoScrollWithMouse |
                                           ImGuiWindowFlags_NoCollapse |
                                           ImGuiWindowFlags_NoSavedSettings |
                                           ImGuiWindowFlags_NoBackground;
-    ImGui::SetNextWindowDockID(dockspace_id, ImGuiCond_FirstUseEver);
+    // A saved layout does not name this panel, so after loading one it goes back to the middle
+    ImGui::SetNextWindowDockID(dockspace_id, ui.layout_loaded ? ImGuiCond_Always : ImGuiCond_FirstUseEver);
+    ui.layout_loaded = false;
     if (ImGui::Begin("Viewport", nullptr, viewport_flags)) {
         ImVec2 win_pos = ImGui::GetWindowPos();
         ImVec2 content_min = ImGui::GetWindowContentRegionMin();
@@ -160,23 +164,16 @@ static void draw_toolbar_window(UiSession& ui, ImGuiID dockspace_id) {
                 ui_log_add(&app, "Region tool: cancelled.");
             }
         }
-        if (IconButton(ICON_SNAP, "Snap / Probes")) {
-            app.show_probes_panel = true;
-        }
-        if (IconButton(ICON_PAINT, "Paint mode / Materials", ui.paint_mode)) app.show_blocks_panel = true;
-        if (IconButton(ICON_RESET_VIEW, "Reset View")) {
-            app.viewport_pan_x = app.viewport_pan_y = 0.0f;
-            app.viewport_zoom = kDefaultViewportZoom;
-        }
-        if (IconButton(ICON_LAYOUT, "Layout presets")) {
-            // trigger reset layout
-            ImGuiContext& g = *ImGui::GetCurrentContext();
-            g.IO.ConfigDockingAlwaysTabBar = g.IO.ConfigDockingAlwaysTabBar; // no-op to avoid unused
-            // handled via menu; here just log
-            ui_log_add(&app, "Tip: use Layout menu to switch presets");
+        if (IconButton(ICON_SNAP, "Probes", app.show_probes_panel)) app.show_probes_panel = !app.show_probes_panel;
+        if (IconButton(ICON_PAINT, "Paint mode", ui.paint_mode)) toggle_paint_mode(ui);
+        if (IconButton(ICON_RESET_VIEW, "Reset View")) reset_all_views(ui);
+        if (IconButton(ICON_LAYOUT, "Layout presets")) ImGui::OpenPopup("LayoutPresets");
+        if (ImGui::BeginPopup("LayoutPresets")) {
+            draw_layout_entries(ui);
+            ImGui::EndPopup();
         }
         if (IconButton(ICON_COMPOSER, "Print Composer")) app.show_print_composer = true;
-        if (IconButton(ICON_HELP, "Help / Log")) app.show_log_panel = true;
+        if (IconButton(ICON_HELP, "Help", ui.show_help_overlay)) ui.show_help_overlay = !ui.show_help_overlay;
         ImGui::PopStyleVar(2);
     }
     ImGui::End();
@@ -308,7 +305,7 @@ static void draw_status_bar(UiSession& ui) {
 void draw_main_window(UiSession& ui) {
     AppState& app = ui.app;
     ImGuiID dockspace_id = draw_dock_host(ui);
-    draw_viewport_window(app, dockspace_id);
+    draw_viewport_window(ui, dockspace_id);
     draw_toolbar_window(ui, dockspace_id);
     compute_viewport_layout(&app, app.viewport_size);
     draw_panel_windows(ui);

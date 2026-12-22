@@ -5,5 +5,8 @@
 #include "app_state.h"
 
 void handle_key_down(UiSession& ui, const SDL_Event& e);
+void reset_all_views(UiSession& ui);
+void toggle_paint_mode(UiSession& ui);
+void show_grid_in_all_views(AppState* app, bool show);
 
 #endif

@@ -141,7 +141,7 @@ static void handle_region_pick(UiSession& ui, const ViewportInstance& vp, int vp
     }
 }
 
-static void draw_scene_markers(UiSession& ui, ImVec2 p0, ImVec2 viewport_offset, int vp_scale) {
+static void draw_scene_markers(UiSession& ui, const ViewportInstance& vp, ImVec2 p0, ImVec2 viewport_offset, int vp_scale) {
     AppState& app = ui.app;
     WizardState& wizard = ui.wizard;
     SimulationState* sim = ui.sim;
@@ -150,7 +150,7 @@ static void draw_scene_markers(UiSession& ui, ImVec2 p0, ImVec2 viewport_offset,
     const ImU32 src_col = IM_COL32(255, 255, 255, 230);
     for (int k = 0; k < MAX_SRC; ++k) {
         const Source& s = sim->sources[k];
-        if (!s.active) continue;
+        if (!s.active || !vp.show_sources) continue;
         float sx = p0.x + viewport_offset.x + ((float)s.ix + 0.5f) * (float)vp_scale;
         float sy = p0.y + viewport_offset.y + ((float)s.iy + 0.5f) * (float)vp_scale;
         char label[16];
@@ -352,7 +352,7 @@ static int draw_viewport_panes(UiSession& ui) {
 
         if (!ui.show_help_overlay) {
             handle_region_pick(ui, vp, vp_idx, p0, viewport_offset, vp_scale);
-            draw_scene_markers(ui, p0, viewport_offset, vp_scale);
+            draw_scene_markers(ui, vp, p0, viewport_offset, vp_scale);
             draw_tool_previews(ui, vp, vp_idx, p0, viewport_offset, vp_scale);
         }
         overlay_dl->PopClipRect();
@@ -402,7 +402,11 @@ static void draw_view_config_popup(AppState& app, ViewportInstance* active_vp) {
             ImGui::Separator();
             ImGui::Checkbox("Grid", &active_vp->show_grid);
             ImGui::Checkbox("Sources", &active_vp->show_sources);
+            // Arrows exist for the H and S channels only
+            bool has_vectors = active_vp->viz_mode >= VIEWPORT_VIZ_HX && active_vp->viz_mode <= VIEWPORT_VIZ_S_MAG;
+            ImGui::BeginDisabled(!has_vectors);
             ImGui::Checkbox("Vectors", &active_vp->show_vectors);
+            ImGui::EndDisabled();
         }
         ImGui::Separator();
         ImGui::Checkbox("Sync Zoom", &app.sync_zoom);
@@ -432,7 +436,8 @@ static void draw_zoom_buttons(UiSession& ui, ViewportInstance* active_vp, int& a
         if (app.viewport_valid && sim && active_vp) {
             float fit_scale_x = active_vp->size.x / (float)sim->nx;
             float fit_scale_y = active_vp->size.y / (float)sim->ny;
-            float fit_zoom = std::max(0.5f, std::min(fit_scale_x, fit_scale_y));
+            // The field is drawn at whole steps only: take the largest that shows all of it
+            float fit_zoom = std::max(1.0f, std::floor(std::min(fit_scale_x, fit_scale_y)));
             active_vp->zoom = fit_zoom;
             active_scale = (int)std::lround(fit_zoom);
             if (active_scale < 1) active_scale = 1;

@@ -2,8 +2,10 @@
 
 #include "capture.h"
 #include "composer_render.h"
+#include "input_keyboard.h"
 #include "layout_theme.h"
 #include "simulation_session.h"
+#include "viewport.h"
 
 #include <cstdio>
 #include <cstring>
@@ -61,7 +63,9 @@ static void draw_view_menu(UiSession& ui) {
         ImGui::MenuItem("Scope / FFT", nullptr, &app.show_scope_window);
         ImGui::MenuItem("Log", nullptr, &app.show_log_panel);
         ImGui::Separator();
-        ImGui::MenuItem("Grid Overlay", nullptr, &app.show_grid_overlay);
+        const ViewportInstance* active_vp = ensure_active_viewport(&app);
+        bool grid = active_vp && active_vp->show_grid;
+        if (ImGui::MenuItem("Grid Overlay", "G", &grid)) show_grid_in_all_views(&app, grid);
         ImGui::MenuItem("Axis Overlay", nullptr, &app.show_axis_overlay);
         if (ImGui::BeginMenu("Theme")) {
             auto set_theme = [&](ThemePreset preset) {
@@ -103,38 +107,40 @@ static void draw_view_menu(UiSession& ui) {
     }
 }
 
-static void draw_layout_menu(UiSession& ui) {
+void draw_layout_entries(UiSession& ui) {
     AppState& app = ui.app;
+    if (ImGui::MenuItem("Beginner", "F2")) {
+        ui.current_layout = LAYOUT_BEGINNER;
+        ui.layout_dirty = true;
+    }
+    if (ImGui::MenuItem("Power User", "F3")) {
+        ui.current_layout = LAYOUT_POWER_USER;
+        ui.layout_dirty = true;
+    }
+    if (ImGui::MenuItem("Analysis", "F4")) {
+        ui.current_layout = LAYOUT_ANALYSIS;
+        ui.layout_dirty = true;
+    }
+    if (ImGui::MenuItem("Canvas First", "F7")) {
+        ui.current_layout = LAYOUT_CANVAS_FIRST;
+        ui.layout_dirty = true;
+    }
+    ImGui::Separator();
+    if (ImGui::MenuItem("Reset Layout")) {
+        ui.layout_dirty = true;
+    }
+    if (ImGui::MenuItem("Save Layout...")) {
+        ImGui::SaveIniSettingsToDisk("custom_layout.ini");
+        ui_log_add(&app, "Layout saved: custom_layout.ini");
+    }
+    if (ImGui::MenuItem("Load Layout...")) {
+        ui.layout_load_requested = true;  // Dear ImGui reads a layout between two frames only
+    }
+}
+
+static void draw_layout_menu(UiSession& ui) {
     if (ImGui::BeginMenu("Layout")) {
-        if (ImGui::MenuItem("Beginner", "F2")) {
-            ui.current_layout = LAYOUT_BEGINNER;
-            ui.layout_dirty = true;
-        }
-        if (ImGui::MenuItem("Power User", "F3")) {
-            ui.current_layout = LAYOUT_POWER_USER;
-            ui.layout_dirty = true;
-        }
-        if (ImGui::MenuItem("Analysis", "F4")) {
-            ui.current_layout = LAYOUT_ANALYSIS;
-            ui.layout_dirty = true;
-        }
-        if (ImGui::MenuItem("Canvas First", "F7")) {
-            ui.current_layout = LAYOUT_CANVAS_FIRST;
-            ui.layout_dirty = true;
-        }
-        ImGui::Separator();
-        if (ImGui::MenuItem("Reset Layout")) {
-            ui.layout_dirty = true;
-        }
-        if (ImGui::MenuItem("Save Layout...")) {
-            ImGui::SaveIniSettingsToDisk("custom_layout.ini");
-            ui_log_add(&app, "Layout saved: custom_layout.ini");
-        }
-        if (ImGui::MenuItem("Load Layout...")) {
-            ImGui::LoadIniSettingsFromDisk("custom_layout.ini");
-            ui_log_add(&app, "Layout loaded: custom_layout.ini");
-            ui.layout_dirty = true;
-        }
+        draw_layout_entries(ui);
         ImGui::EndMenu();
     }
 }
@@ -175,7 +181,7 @@ void draw_menu_bar(UiSession& ui) {
     draw_view_menu(ui);
     draw_layout_menu(ui);
     if (ImGui::BeginMenu("Materials")) {
-        if (ImGui::MenuItem("Material Browser...", "M")) {
+        if (ImGui::MenuItem("Material Browser...")) {
             app.material_browser_open = true;
         }
         ImGui::EndMenu();

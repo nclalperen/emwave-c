@@ -1,8 +1,9 @@
 #include "panels.h"
-#include "viewport.h"
 
 #include "fdtd_core.h"
+#include "input_keyboard.h"
 #include "sources.h"
+#include "viewport.h"
 #include "core/material_library.h"
 #include "imgui_internal.h"
 
@@ -312,7 +313,7 @@ void draw_run_controls_panel(UiSession& ui) {
     ImGui::Checkbox("Basic mode", &app.basic_mode);
 
     ImGui::Separator();
-    if (ImGui::Button(app.show_grid_overlay ? "Hide grid" : "Show grid")) {
-        app.show_grid_overlay = !app.show_grid_overlay;
-    }
+    const ViewportInstance* active_vp = ensure_active_viewport(&app);
+    bool grid = active_vp && active_vp->show_grid;
+    if (ImGui::Button(grid ? "Hide grid###grid" : "Show grid###grid")) show_grid_in_all_views(&app, !grid);
 }

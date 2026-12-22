@@ -51,7 +51,6 @@ void app_state_init(AppState& app) {
     app.show_expression_panel = true;
     app.show_scenes_panel = true;
     app.show_toolbar_panel = true;
-    app.show_grid_overlay = true;
     app.theme_preset = 0;
     app.accent_color = ImVec4(0.26f, 0.59f, 0.98f, 1.0f);
     app.log_count = 0;
@@ -91,7 +90,6 @@ void app_state_init(AppState& app) {
     app.auto_filter_blocks_on_select = true;
     app.highlight_blocks_by_material = true;
     app.filter_blocks_by_material = false;
-    app.visualization_mode = 0;
     app.show_material_outlines = false;
     app.material_overlay_alpha = 0.5f;
     app.sparam_window_open = false;
