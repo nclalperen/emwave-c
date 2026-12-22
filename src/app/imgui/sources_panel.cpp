@@ -7,8 +7,11 @@
 #include "imgui_internal.h"
 
 #include <algorithm>
+#include <cctype>
+#include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <string>
 
 static void clear_runtime_source(SimulationState* sim, int idx);
 
@@ -37,6 +40,41 @@ static void free_source_expression(Source* s) {
     s->expr_program = NULL;
 }
 
+/* A formula whose value dies out is a pulse. One that has died out after 1000 periods counts. */
+static bool formula_is_pulse(const ExprProgram* program, double amp, double freq) {
+    for (int k = 0; k < 64; ++k) {
+        const double t = (1000.0 + 0.37 * k) / freq;
+        if (!(std::fabs(expr_eval(program, t, amp, freq)) <= 1e-12)) return false;
+    }
+    return true;
+}
+
+/* The formula with its time t counted from `start`. */
+static std::string formula_from(const char* text, double start) {
+    char shifted[48];
+    std::snprintf(shifted, sizeof(shifted), "(t - %.12g)", start);
+    auto in_word = [](char c) { return std::isalnum((unsigned char)c) || c == '_'; };
+    std::string out;
+    for (const char* p = text; *p; ++p) {
+        const bool is_t = *p == 't' && !in_word(p[1]) && (p == text || !in_word(p[-1]));
+        if (is_t) out += shifted;
+        else out += *p;
+    }
+    return out;
+}
+
+ExprProgram* compile_source_formula(const Source& source, char* errbuf, int errbuf_len) {
+    ExprProgram* program = nullptr;
+    if (!expr_compile(source.expr_text, &program, errbuf, errbuf_len)) return nullptr;
+    if (source.place_time <= 0.0 || !formula_is_pulse(program, source.amp, source.freq)) return program;
+    ExprProgram* from_start = nullptr;
+    if (!expr_compile(formula_from(source.expr_text, source.place_time).c_str(), &from_start, errbuf, errbuf_len)) {
+        return program;
+    }
+    expr_free(program);
+    return from_start;
+}
+
 static void apply_source_spec_to_runtime_at_time(SimulationState* sim,
                                                  int idx,
                                                  const SourceConfigSpec* spec,
@@ -57,12 +95,9 @@ static void apply_source_spec_to_runtime_at_time(SimulationState* sim,
     free_source_expression(dst);
     source_reparam_at_time(dst, current_time);
     if (dst->type == SRC_EXPR && dst->expr_text[0] != '\0') {
-        ExprProgram* prog = NULL;
         char errbuf[128];
-        if (expr_compile(dst->expr_text, &prog, errbuf, (int)sizeof(errbuf))) {
-            dst->expr_program = prog;
-        } else {
-            dst->expr_program = NULL;
+        dst->expr_program = compile_source_formula(*dst, errbuf, (int)sizeof(errbuf));
+        if (!dst->expr_program) {
             std::fprintf(stderr, "Source expr compile failed (idx=%d): %s\n",
                          idx,
                          (errbuf[0] != '\0') ? errbuf : "unknown error");
@@ -401,8 +436,8 @@ int find_source_at_position(const SimulationState* sim, int gx, int gy, int tole
     return -1;
 }
 
-/* Fills the text of the Expression tab. The pulses peak one period after `now`, as those of the Basic tab. */
-static void write_expression_template(AppState& app, int tmpl, double now) {
+/* Fills the text of the Expression tab. The pulses are centred one period after their start, as those of the Basic tab. */
+static void write_expression_template(AppState& app, int tmpl) {
     char* expr = app.new_source_expr;
     const size_t size = sizeof(app.new_source_expr);
     switch (tmpl) {
@@ -415,13 +450,11 @@ static void write_expression_template(AppState& app, int tmpl, double now) {
         case 2:
             // exp() has brackets of its own because the parser reads exp(a) * b as exp(a * b)
             std::snprintf(expr, size,
-                          "amp * (exp(-0.5*(freq*(t - %.6g) - 1)^2)) * sin(2*pi*(freq*(t - %.6g) - 1))",
-                          now, now);
+                          "amp * (exp(-0.5*(freq*t - 1)^2)) * sin(2*pi*(freq*t - 1))");
             break;
         case 3:
             std::snprintf(expr, size,
-                          "amp * (1 - 2*(pi*(freq*(t - %.6g) - 1))^2) * exp(-(pi*(freq*(t - %.6g) - 1))^2)",
-                          now, now);
+                          "amp * (1 - 2*(pi*(freq*t - 1))^2) * exp(-(pi*(freq*t - 1))^2)");
             break;
         default:
             expr[0] = '\0';
@@ -430,7 +463,7 @@ static void write_expression_template(AppState& app, int tmpl, double now) {
 }
 
 /* Basic and Expression tabs of the New Source modal. */
-static void draw_new_source_tabs(AppState& app, const SimulationState* sim) {
+static void draw_new_source_tabs(AppState& app) {
     if (ImGui::BeginTabBar("NewSourceTabs")) {
         if (ImGui::BeginTabItem("Basic")) {
             app.new_source_tab = 0;
@@ -472,14 +505,14 @@ static void draw_new_source_tabs(AppState& app, const SimulationState* sim) {
                 for (int i = 0; i <= blank; ++i) {
                     if (ImGui::Selectable(tmpl_names[i], i == tmpl)) {
                         app.new_source_template = i;
-                        write_expression_template(app, i, sim ? (double)sim->timestep * sim->dt : 0.0);
+                        write_expression_template(app, i);
                     }
                     if (i == tmpl) ImGui::SetItemDefaultFocus();
                 }
                 ImGui::EndCombo();
             }
-            ImGui::TextDisabled("Variables: t (s), amp (A), freq (f, in Hz), pi. omega is 2*pi*freq.\n"
-                                "Functions: sin, cos, exp, sqrt, abs.");
+            ImGui::TextDisabled("Variables: t (s, for a pulse since its start), amp (A), freq (f, in Hz), pi.\n"
+                                "omega is 2*pi*freq. Functions: sin, cos, exp, sqrt, abs.");
             ImGui::InputTextMultiline("##src_expr",
                                       app.new_source_expr,
                                       sizeof(app.new_source_expr),
@@ -601,7 +634,7 @@ void draw_new_source_modal(UiSession& ui) {
         if (field_idx < 0 || field_idx > 2) field_idx = 0;
         app.new_source_field = field_idx;
 
-        draw_new_source_tabs(app, ui.sim);
+        draw_new_source_tabs(app);
 
         ImGui::Separator();
         bool want_add = false;

@@ -3,7 +3,11 @@
 #define EMWAVE_IMGUI_SOURCES_PANEL_H
 
 #include "app_state.h"
+#include "expr.h"
 
+/* Compiles the formula of a source, or returns null. The time of a pulse counts from when its source
+   was placed or switched on, as for the Gaussian and Ricker types; any other formula has the scene's. */
+ExprProgram* compile_source_formula(const Source& source, char* errbuf, int errbuf_len);
 void toggle_source_active(SimulationState* sim, WizardState* wizard, int idx);
 void reapply_all_sources(SimulationState* sim, WizardState* wizard);
 void create_new_source_at(WizardState* wizard,

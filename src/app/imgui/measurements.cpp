@@ -179,7 +179,8 @@ void draw_annotation_popup(AppState* app) {
     if (app->annotation_popup_open) {
         ImGui::InputText("Text", app->temp_annotation.text, IM_ARRAYSIZE(app->temp_annotation.text));
         ImGui::ColorEdit3("Color", (float*)&app->temp_annotation.color);
-        ImGui::SliderFloat("Size", &app->temp_annotation.font_size, 8.0f, std::max(28.0f, ImGui::GetFontSize()), "%.0f px");
+        const float text_scale = std::max(1.0f, ImGui::GetFontSize() / 16.0f);  // 16 px is the text at 100%
+        ImGui::SliderFloat("Size", &app->temp_annotation.font_size, 8.0f * text_scale, 28.0f * text_scale, "%.0f px");
         if (ImGui::Button("Add", ImVec2(120, 0))) {
             app->measurements.annotations.push_back(app->temp_annotation);
             ImGui::CloseCurrentPopup();

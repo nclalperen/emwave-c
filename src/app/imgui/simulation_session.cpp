@@ -23,11 +23,8 @@ static void clone_sources(Source* dst, const Source* src) {
         dst[k] = src[k];
         dst[k].expr_program = nullptr;
         if (!src[k].expr_program) continue;
-        ExprProgram* program = nullptr;
         char errbuf[128];
-        if (expr_compile(src[k].expr_text, &program, errbuf, (int)sizeof(errbuf))) {
-            dst[k].expr_program = program;
-        }
+        dst[k].expr_program = compile_source_formula(src[k], errbuf, (int)sizeof(errbuf));
     }
 }
 
@@ -140,6 +137,14 @@ static void sync_sim_to_wizard_config(SimulationState* sim, WizardState* wizard)
     }
 }
 
+/* Distances and areas are places and sizes on one grid; on another they mean nothing. */
+static void clear_measured(AppState& app) {
+    app.measurements.distances.clear();
+    app.measurements.areas.clear();
+    app.current_area.vertices.clear();
+    app.ruler_first_point_set = false;
+}
+
 /* Resets every viewport to the default zoom and sizes the window to the grid. */
 static void fit_window_to_grid(UiSession& ui) {
     for (int i = 0; i < 4; ++i) {
@@ -191,6 +196,7 @@ void load_preset(UiSession& ui, const char* name) {
         return;
     }
     wizard_init_from_config(ui.wizard, &cfg);
+    clear_measured(app);
     fit_window_to_grid(ui);
 
     // Reset visualization scaling
@@ -221,7 +227,10 @@ void handle_rebootstrap_request(UiSession& ui) {
     if (!app.request_rebootstrap) return;
     const char* restart_msg =
         (app.rebootstrap_message[0] != '\0') ? app.rebootstrap_message : "Rebooted simulation";
+    const int nx = ui.sim->nx, ny = ui.sim->ny;
+    const double lx = ui.sim->lx, ly = ui.sim->ly;
     if (rebootstrap_simulation(&ui.wizard.cfg, &ui.bootstrap, &ui.sim, &ui.scope, ui.scale)) {
+        if (ui.sim->nx != nx || ui.sim->ny != ny || ui.sim->lx != lx || ui.sim->ly != ly) clear_measured(app);
         fit_window_to_grid(ui);
         reapply_all_sources(ui.sim, &ui.wizard);
         ui_log_add(&app, "%s", restart_msg);

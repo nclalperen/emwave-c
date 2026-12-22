@@ -22,6 +22,9 @@
 
 static void clear_composer_preview(AppState* app);
 
+static const char kPickPrompt[] = "Drag over a region in the field";
+static const char kRepickPrompt[] = "Pick region for item #";
+
 void composer_add_item(AppState* app,
                        ComposerPage& page,
                        ComposerItemType type,
@@ -277,6 +280,26 @@ static bool composer_generate_preview(AppState* app,
     return true;
 }
 
+/* "Re-pick region" waits only as long as its item is on the page in front; the prompt goes with the waiting. */
+static void end_stale_region_pick(AppState* app) {
+    if (app->composer_pick_region_active && app->composer_pick_region_target_item >= 0) {
+        const std::vector<ComposerItem>& items = app->composer_pages[app->composer_active_page].items;
+        const bool there = app->composer_pick_region_page == app->composer_active_page &&
+                           std::any_of(items.begin(), items.end(), [&](const ComposerItem& it) {
+                               return it.id == app->composer_pick_region_target_item;
+                           });
+        if (!there) {
+            app->composer_pick_region_active = false;
+            app->composer_pick_region_dragging = false;
+        }
+    }
+    if (!app->composer_pick_region_active &&
+        (std::strcmp(app->composer_status, kPickPrompt) == 0 ||
+         std::strncmp(app->composer_status, kRepickPrompt, sizeof(kRepickPrompt) - 1) == 0)) {
+        app->composer_status[0] = '\0';
+    }
+}
+
 void draw_print_composer_contents(AppState* app, SDL_Renderer* renderer, SimulationState* sim, Scope* scope, RenderContext* render_ctx) {
     if (!app) return;
     ensure_composer_initialized(app);
@@ -325,6 +348,8 @@ void draw_print_composer_contents(AppState* app, SDL_Renderer* renderer, Simulat
             app->composer_active_page >= 0 &&
             app->composer_active_page < (int)app->composer_pages.size()) {
             app->composer_pages.erase(app->composer_pages.begin() + app->composer_active_page);
+            // The next page moves into this place, and a duplicate has items with the same numbers
+            if (app->composer_pick_region_target_item >= 0) app->composer_pick_region_page = -1;
             if (app->composer_active_page >= (int)app->composer_pages.size()) {
                 app->composer_active_page = (int)app->composer_pages.size() - 1;
             }
@@ -417,7 +442,7 @@ void draw_print_composer_contents(AppState* app, SDL_Renderer* renderer, Simulat
         app->composer_pick_region_viewport = std::clamp(app->composer_pick_region_viewport, 0, 3);
         app->composer_pick_region_page = app->composer_active_page;
         app->composer_pick_region_target_item = -1;
-        std::snprintf(app->composer_status, sizeof(app->composer_status), "Drag over a region in the field");
+        std::snprintf(app->composer_status, sizeof(app->composer_status), "%s", kPickPrompt);
     }
     ImGui::SameLine();
     if (ImGui::Button("Add Region")) composer_add_item(app, page, COMPOSER_REGION, 0, ImVec2(120, 140), ImVec2(360, 240));
@@ -896,7 +921,7 @@ void draw_print_composer_contents(AppState* app, SDL_Renderer* renderer, Simulat
                     app->composer_pick_region_target_item = sel->id;
                     app->composer_pick_region_start_norm = ImVec2(sel->region_norm.x, sel->region_norm.y);
                     app->composer_pick_region_end_norm = ImVec2(sel->region_norm.z, sel->region_norm.w);
-                    std::snprintf(app->composer_status, sizeof(app->composer_status), "Pick region for item #%d", sel->id);
+                    std::snprintf(app->composer_status, sizeof(app->composer_status), "%s%d", kRepickPrompt, sel->id);
                 }
             }
             if (ImGui::Button("Delete Item")) {
@@ -908,6 +933,7 @@ void draw_print_composer_contents(AppState* app, SDL_Renderer* renderer, Simulat
     } else {
         ImGui::TextUnformatted("Select an item to edit properties.");
     }
+    end_stale_region_pick(app);
 }
 
 static void clear_composer_preview(AppState* app) {

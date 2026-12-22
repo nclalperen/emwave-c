@@ -96,7 +96,7 @@ static void handle_region_pick(UiSession& ui, const ViewportInstance& vp, int vp
                         }
                     }
                 }
-                if (!updated) {
+                if (!updated && app.composer_pick_region_target_item < 0) {
                     float region_w = x1 - x0;
                     float region_h = y1 - y0;
                     float aspect = region_h > 1e-6f ? (region_w / region_h) : 1.0f;

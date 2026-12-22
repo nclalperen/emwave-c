@@ -4,7 +4,7 @@ Date: 2025-11-21
 Build: `build-imgui/Release/emwave_imgui.exe`  
 Config for quick checks: `configs/waveguide.json`
 
-Note: After pressing Clear, simulation sometimes stops rendering until restart or Apply Run Settings + restart (pending fix).
+Note: After pressing Clear, simulation sometimes stops rendering until restart (pending fix).
 
 ---
 
