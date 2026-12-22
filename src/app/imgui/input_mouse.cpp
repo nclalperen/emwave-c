@@ -30,6 +30,14 @@ static bool over_field_menu(const AppState& app) {
     return field_menu_open(app) && hovered && (hovered->RootWindow->Flags & ImGuiWindowFlags_Popup);
 }
 
+/* The field itself is under this point: no other window or menu lies over it, no dialog blocks it. */
+static bool field_is_on_top_at(int x, int y) {
+    if (ImGui::GetTopMostPopupModal()) return false;
+    ImGuiWindow* top = nullptr;
+    ImGui::FindHoveredWindowEx(ImVec2((float)x, (float)y), false, &top, nullptr);
+    return top && top->RootWindow == ImGui::FindWindowByName("ViewportOverlayWindow");
+}
+
 static void handle_mouse_wheel(UiSession& ui, const SDL_Event& e) {
     AppState& app = ui.app;
     if (over_field_menu(app)) return;
@@ -103,7 +111,7 @@ static void handle_right_down(UiSession& ui, const SDL_Event& e) {
     AppState& app = ui.app;
     SimulationState* sim = ui.sim;
     SDL_Keymod btn_mod = SDL_GetModState();
-    if (!app.viewport_valid || !sim || over_field_menu(app)) {
+    if (!app.viewport_valid || !sim || !field_is_on_top_at(e.button.x, e.button.y)) {
         return;
     }
     if (over_viewport_toolbar(app, e.button.x, e.button.y)) return;  // Let ImGui handle toolbar interactions
