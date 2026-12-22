@@ -1,0 +1,140 @@
+/* Saves pictures with the apps' own code. check_pictures.py then opens them with a
+ * reader that shares no code with the apps and compares every pixel.
+ *
+ * Next to each picture goes <name>.raw with the expected pixels as plain RGBA bytes. */
+#include "imgui/capture.h"
+#include "imgui/png_writer.h"
+#include "ui_render.h"
+
+#include <cstdint>
+#include <cstdio>
+#include <string>
+#include <vector>
+
+static std::string g_dir;
+static FILE* g_list = nullptr;
+
+static bool fail(const char* what) {
+    std::fprintf(stderr, "%s failed: %s\n", what, SDL_GetError());
+    return false;
+}
+
+static bool expect_picture(const std::string& file, int w, int h, const std::vector<uint8_t>& rgba) {
+    FILE* f = std::fopen((g_dir + "/" + file + ".raw").c_str(), "wb");
+    if (!f) return fail("writing the expected pixels");
+    size_t n = std::fwrite(rgba.data(), 1, rgba.size(), f);
+    std::fclose(f);
+    std::fprintf(g_list, "%s %d %d\n", file.c_str(), w, h);
+    return n == rgba.size();
+}
+
+/* Pixels without any pattern that a wrong offset could hide behind. */
+static std::vector<uint8_t> noise(size_t n) {
+    std::vector<uint8_t> v(n);
+    uint32_t x = 2463534242u;
+    for (auto& b : v) {
+        x ^= x << 13;
+        x ^= x >> 17;
+        x ^= x << 5;
+        b = (uint8_t)(x >> 24);
+    }
+    return v;
+}
+
+static bool test_large_png() {
+    const int w = 1280, h = 800;
+    std::vector<uint8_t> rgba = noise((size_t)w * h * 4);
+    if (stbi_write_png((g_dir + "/large.png").c_str(), w, h, 4, rgba.data(), w * 4) != 1)
+        return fail("large.png");
+    return expect_picture("large.png", w, h, rgba);
+}
+
+/* Rows with unused bytes at their end, as surfaces with 3 bytes per pixel have them. */
+static bool test_padded_rows() {
+    const int w = 5, h = 3, stride = 16;
+    std::vector<uint8_t> rgb = noise((size_t)stride * h);
+    if (stbi_write_png((g_dir + "/padded.png").c_str(), w, h, 3, rgb.data(), stride) != 1)
+        return fail("padded.png");
+    std::vector<uint8_t> rgba;
+    for (int y = 0; y < h; ++y)
+        for (int x = 0; x < w; ++x) {
+            const uint8_t* p = &rgb[(size_t)y * stride + x * 3];
+            rgba.insert(rgba.end(), {p[0], p[1], p[2], 255});
+        }
+    return expect_picture("padded.png", w, h, rgba);
+}
+
+/* Left third red, middle green, right blue, and the top row white. */
+static const int kFrameW = 640, kFrameH = 480;
+
+static std::vector<uint8_t> frame_pixels(int w, int h) {
+    std::vector<uint8_t> rgba;
+    for (int y = 0; y < h; ++y)
+        for (int x = 0; x < w; ++x) {
+            const bool top = y == 0;
+            rgba.insert(rgba.end(), {(uint8_t)(top || x < 100 ? 255 : 0),
+                                     (uint8_t)(top || (x >= 100 && x < 200) ? 255 : 0),
+                                     (uint8_t)(top || x >= 200 ? 255 : 0),
+                                     255});
+        }
+    return rgba;
+}
+
+static void draw_frame(SDL_Renderer* r) {
+    const SDL_Rect red = {0, 0, 100, kFrameH};
+    const SDL_Rect green = {100, 0, 100, kFrameH};
+    const SDL_Rect blue = {200, 0, kFrameW - 200, kFrameH};
+    const SDL_Rect white = {0, 0, kFrameW, 1};
+    SDL_SetRenderDrawColor(r, 255, 0, 0, 255);
+    SDL_RenderFillRect(r, &red);
+    SDL_SetRenderDrawColor(r, 0, 255, 0, 255);
+    SDL_RenderFillRect(r, &green);
+    SDL_SetRenderDrawColor(r, 0, 0, 255, 255);
+    SDL_RenderFillRect(r, &blue);
+    SDL_SetRenderDrawColor(r, 255, 255, 255, 255);
+    SDL_RenderFillRect(r, &white);
+}
+
+static bool test_snapshots(SDL_Renderer* renderer) {
+    /* A viewport can have any size, so take an odd one as well. */
+    const int sizes[][2] = {{kFrameW, kFrameH}, {301, 201}};
+    for (const auto& size : sizes) {
+        const int w = size[0], h = size[1];
+        const std::string name = "snapshot" + std::to_string(w);
+        SDL_Surface* snap = capture_frame(renderer, w, h, 1.0f);
+        if (!snap) return fail("capture_frame");
+        bool ok = save_surface_png(g_dir + "/" + name + ".png", snap) &&
+                  SDL_SaveBMP(snap, (g_dir + "/" + name + ".bmp").c_str()) == 0;
+        SDL_FreeSurface(snap);
+        if (!ok) return fail(name.c_str());
+        if (!expect_picture(name + ".png", w, h, frame_pixels(w, h)) ||
+            !expect_picture(name + ".bmp", w, h, frame_pixels(w, h)))
+            return false;
+    }
+
+    /* The simple app's screenshot. */
+    RenderContext ctx{};
+    ctx.renderer = renderer;
+    if (!save_screenshot(&ctx, (g_dir + "/screenshot.bmp").c_str())) return fail("save_screenshot");
+    return expect_picture("screenshot.bmp", kFrameW, kFrameH, frame_pixels(kFrameW, kFrameH));
+}
+
+int main(int argc, char** argv) {
+    if (argc != 2) return 2;
+    g_dir = argv[1];
+    g_list = std::fopen((g_dir + "/pictures.txt").c_str(), "w");
+    if (!g_list) return 2;
+
+    /* Draws into memory, so the test needs no window. */
+    SDL_Surface* frame = SDL_CreateRGBSurfaceWithFormat(0, kFrameW, kFrameH, 32, SDL_PIXELFORMAT_ARGB8888);
+    SDL_Renderer* renderer = frame ? SDL_CreateSoftwareRenderer(frame) : nullptr;
+    bool ok = renderer || fail("creating a renderer");
+    if (ok) {
+        draw_frame(renderer);
+        ok = test_large_png() && test_padded_rows() && test_snapshots(renderer);
+    }
+    if (renderer) SDL_DestroyRenderer(renderer);
+    SDL_FreeSurface(frame);
+    std::fclose(g_list);
+    return ok ? 0 : 1;
+}
