@@ -737,7 +737,9 @@ void draw_viewport_overlay(UiSession& ui) {
     AppState& app = ui.app;
     SimulationState* sim = ui.sim;
     app.toolbar_valid = false;
-    const bool block_overlay_for_popup = ImGui::IsPopupOpen("New Source", ImGuiPopupFlags_AnyPopupId);
+    // Hidden while any popup is open, except the annotation's: that one is about the field
+    const bool block_overlay_for_popup = ImGui::IsPopupOpen("New Source", ImGuiPopupFlags_AnyPopupId) &&
+                                         !app.annotation_popup_open;
     if (!app.viewport_valid || !ui.viewport_texture || block_overlay_for_popup) return;
     ImGui::SetNextWindowPos(app.viewport_pos);
     ImGui::SetNextWindowSize(app.viewport_size);

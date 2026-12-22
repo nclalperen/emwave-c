@@ -254,6 +254,7 @@ struct AppState {
     bool area_mode;
     AreaMeasurement current_area;
     bool annotation_mode;
+    bool annotation_popup_open;
     Annotation temp_annotation;
     MeasurementHistory measurements;
     bool show_measurement_history;

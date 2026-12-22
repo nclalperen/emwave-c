@@ -521,9 +521,7 @@ void draw_blocks_panel(WizardState& wizard,
                 ImGui::CloseCurrentPopup();
             }
         }
-        if (ImGui::IsPopupOpen("AddBlockMaterialPopup", ImGuiPopupFlags_AnyPopupId)) {
-            ImGui::EndPopup();
-        }
+        ImGui::EndPopup();
     }
     ImGui::Separator();
 
@@ -741,9 +739,7 @@ void draw_new_block_modal(UiSession& ui) {
             app.new_block_modal_open = false;
             ImGui::CloseCurrentPopup();
         }
-        if (ImGui::IsPopupOpen("New Block", ImGuiPopupFlags_AnyPopupId)) {
-            ImGui::EndPopup();
-        }
+        ImGui::EndPopup();
     }
     if ((!block_popup_flag || !new_block_popup_open) && app.new_block_modal_open) {
         app.new_block_modal_open = false;

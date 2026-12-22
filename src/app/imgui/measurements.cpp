@@ -172,8 +172,8 @@ void draw_annotation_popup(AppState* app) {
         ImGui::OpenPopup("AddAnnotation");
         app->annotation_mode = false;
     }
-    bool annotation_popup_open = ImGui::BeginPopup("AddAnnotation");
-    if (annotation_popup_open) {
+    app->annotation_popup_open = ImGui::BeginPopup("AddAnnotation");
+    if (app->annotation_popup_open) {
         ImGui::InputText("Text", app->temp_annotation.text, IM_ARRAYSIZE(app->temp_annotation.text));
         ImGui::ColorEdit3("Color", (float*)&app->temp_annotation.color);
         ImGui::SliderFloat("Size", &app->temp_annotation.font_size, 8.0f, 28.0f, "%.0f px");
@@ -188,9 +188,7 @@ void draw_annotation_popup(AppState* app) {
             ImGui::CloseCurrentPopup();
             app->annotation_mode = false;
         }
-        if (ImGui::IsPopupOpen("AddAnnotation", ImGuiPopupFlags_AnyPopupId)) {
-            ImGui::EndPopup();
-        }
+        ImGui::EndPopup();
     }
 }
 
