@@ -227,7 +227,9 @@ static void handle_left_down(UiSession& ui, const SDL_Event& e) {
         if (app.composer_pick_region_active) {
             ensure_composer_initialized(&app);
             app.composer_pick_region_viewport = app.active_viewport_idx;
-            if (!app.composer_pages.empty()) {
+            if (app.composer_pick_region_target_item >= 0) {
+                // Re-pick: stays with the page of its item
+            } else if (!app.composer_pages.empty()) {
                 int cap = (int)app.composer_pages.size() - 1;
                 if (cap < 0) cap = 0;
                 if (app.composer_active_page < 0) app.composer_active_page = 0;
@@ -236,7 +238,6 @@ static void handle_left_down(UiSession& ui, const SDL_Event& e) {
             } else {
                 app.composer_pick_region_page = 0;
             }
-            app.composer_pick_region_target_item = -1;
             app.composer_pick_region_start_norm = ImVec2((float)ix / (float)sim->nx,
                                                          (float)iy / (float)sim->ny);
             app.composer_pick_region_end_norm = app.composer_pick_region_start_norm;
@@ -265,14 +266,12 @@ static void handle_left_down(UiSession& ui, const SDL_Event& e) {
                            "Ruler: %.3f m @ %.1f deg",
                            distance_m,
                            angle_deg);
-                if (app.show_distance_measurements) {
-                    DistanceMeasurement dm;
-                    dm.a = app.ruler_point_a;
-                    dm.b = app.ruler_point_b;
-                    dm.distance_m = distance_m;
-                    dm.angle_deg = angle_deg;
-                    app.measurements.distances.push_back(dm);
-                }
+                DistanceMeasurement dm;
+                dm.a = app.ruler_point_a;
+                dm.b = app.ruler_point_b;
+                dm.distance_m = distance_m;
+                dm.angle_deg = angle_deg;
+                app.measurements.distances.push_back(dm);
                 app.ruler_first_point_set = false;
             }
             return;
@@ -290,7 +289,6 @@ static void handle_left_down(UiSession& ui, const SDL_Event& e) {
             if (f_ghz <= 0.0f) f_ghz = 1.0f;
             app.new_source_amp = 1.0f;
             app.new_source_freq_ghz = f_ghz;
-            app.new_source_phase_deg = 0.0f;
             app.new_source_sigma2 = 4.0f;
             app.new_source_expr[0] = '\0'; // start empty; templates filled only in Expression tab
             app.new_source_pause_was_paused = ui.paused;

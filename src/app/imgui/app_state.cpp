@@ -103,9 +103,7 @@ void app_state_init(AppState& app) {
     std::strncpy(app.sparam_csv_path, "sweep_s21.csv", sizeof(app.sparam_csv_path));
     app.sparam_csv_path[sizeof(app.sparam_csv_path) - 1] = '\0';
     app.smith_chart_open = false;
-    app.smith_show_impedance = true;
     app.smith_show_vswr_circles = true;
-    app.smith_z0 = 50.0;
     app.smith_freq_index = 0;
     app.request_rebootstrap = false;
     app.rebootstrap_message[0] = '\0';
@@ -157,7 +155,6 @@ void app_state_init(AppState& app) {
     app.new_source_template = 0;
     app.new_source_amp = 1.0f;
     app.new_source_freq_ghz = 1.0f;
-    app.new_source_phase_deg = 0.0f;
     app.new_source_sigma2 = 4.0f;
     app.new_source_expr[0] = '\0';
     app.show_print_composer = false;

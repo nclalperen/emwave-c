@@ -4,6 +4,8 @@
 
 #include "imgui_internal.h"
 
+#include <algorithm>
+#include <cfloat>
 #include <cmath>
 #include <cstdio>
 #include <vector>
@@ -170,13 +172,14 @@ void draw_measurement_history_panel(AppState* app) {
 void draw_annotation_popup(AppState* app) {
     if (app->annotation_mode) {
         ImGui::OpenPopup("AddAnnotation");
+        app->temp_annotation.font_size = ImGui::GetFontSize();
         app->annotation_mode = false;
     }
     app->annotation_popup_open = ImGui::BeginPopup("AddAnnotation");
     if (app->annotation_popup_open) {
         ImGui::InputText("Text", app->temp_annotation.text, IM_ARRAYSIZE(app->temp_annotation.text));
         ImGui::ColorEdit3("Color", (float*)&app->temp_annotation.color);
-        ImGui::SliderFloat("Size", &app->temp_annotation.font_size, 8.0f, 28.0f, "%.0f px");
+        ImGui::SliderFloat("Size", &app->temp_annotation.font_size, 8.0f, std::max(28.0f, ImGui::GetFontSize()), "%.0f px");
         if (ImGui::Button("Add", ImVec2(120, 0))) {
             app->measurements.annotations.push_back(app->temp_annotation);
             ImGui::CloseCurrentPopup();
@@ -281,13 +284,14 @@ void draw_area_overlay(UiSession& ui, const ViewportInstance* active_vp, int act
         for (const auto& ann : app.measurements.annotations) {
             if (!ann.visible) continue;
             ImVec2 sp = grid_to_screen(ann.grid_pos);
-            ImVec2 ts = ImGui::CalcTextSize(ann.text);
+            ImFont* font = ImGui::GetFont();
+            ImVec2 ts = font->CalcTextSizeA(ann.font_size, FLT_MAX, 0.0f, ann.text);
             ImVec2 pad(6.0f, 4.0f);
             ImVec2 b0 = ImVec2(sp.x - pad.x, sp.y - pad.y);
             ImVec2 b1 = ImVec2(sp.x + ts.x + pad.x, sp.y + ts.y + pad.y);
             dl->AddRectFilled(b0, b1, IM_COL32(0, 0, 0, 200), 4.0f);
             dl->AddRect(b0, b1, ImColor(ann.color), 4.0f, 0, 2.0f);
-            dl->AddText(sp, ImColor(ann.color), ann.text);
+            dl->AddText(font, ann.font_size, sp, ImColor(ann.color), ann.text);
         }
     }
 }
@@ -311,6 +315,23 @@ void draw_ruler_overlay(UiSession& ui, const ViewportInstance* active_vp, int ac
                       vp_origin.y + offset.y + g.y * (float)active_scale);
     };
 
+    auto draw_distance = [&](const ImVec2& a_grid, const ImVec2& b_grid, double distance_m, double angle_deg) {
+        ImVec2 a_px = grid_to_screen(a_grid);
+        ImVec2 b_px = grid_to_screen(b_grid);
+        dl->AddLine(a_px, b_px, IM_COL32(255, 220, 80, 255), 2.0f);
+        char buf[64];
+        std::snprintf(buf, sizeof(buf), "%.3f m @ %.1f deg", distance_m, angle_deg);
+        ImVec2 mid = ImVec2((a_px.x + b_px.x) * 0.5f, (a_px.y + b_px.y) * 0.5f);
+        ImVec2 ts = ImGui::CalcTextSize(buf);
+        ImVec2 box_min = ImVec2(mid.x - ts.x * 0.5f - 6.0f, mid.y - ts.y * 0.5f - 4.0f);
+        ImVec2 box_max = ImVec2(mid.x + ts.x * 0.5f + 6.0f, mid.y + ts.y * 0.5f + 4.0f);
+        dl->AddRectFilled(box_min, box_max, IM_COL32(20, 20, 20, 200), 4.0f);
+        dl->AddText(ImVec2(box_min.x + 6.0f, box_min.y + 4.0f), IM_COL32(255, 230, 140, 255), buf);
+    };
+    if (app.show_distance_measurements) {
+        for (const auto& d : app.measurements.distances) draw_distance(d.a, d.b, d.distance_m, d.angle_deg);
+    }
+
     ImVec2 live_cursor_grid(0.0f, 0.0f);
     bool cursor_on_grid = false;
     if (mouse_in_view) {
@@ -330,26 +351,13 @@ void draw_ruler_overlay(UiSession& ui, const ViewportInstance* active_vp, int ac
         if (app.ruler_first_point_set) {
             ImVec2 a_grid = app.ruler_point_a;
             ImVec2 b_grid = cursor_on_grid ? live_cursor_grid : app.ruler_point_b;
-            ImVec2 a_px = grid_to_screen(a_grid);
-            ImVec2 b_px = grid_to_screen(b_grid);
-            dl->AddLine(a_px, b_px, ruler_col, 2.0f);
-
             double dx_m = ((double)b_grid.x - (double)a_grid.x) *
                           (sim->lx / (double)sim->nx);
             double dy_m = ((double)b_grid.y - (double)a_grid.y) *
                           (sim->ly / (double)sim->ny);
             double distance_m = std::sqrt(dx_m * dx_m + dy_m * dy_m);
             double angle_deg = std::atan2(dy_m, dx_m) * 180.0 / IM_PI;
-            char buf[64];
-            std::snprintf(buf, sizeof(buf), "%.3f m @ %.1f deg", distance_m, angle_deg);
-            ImVec2 mid = ImVec2((a_px.x + b_px.x) * 0.5f, (a_px.y + b_px.y) * 0.5f);
-            ImVec2 ts = ImGui::CalcTextSize(buf);
-            ImVec2 box_min = ImVec2(mid.x - ts.x * 0.5f - 6.0f,
-                                    mid.y - ts.y * 0.5f - 4.0f);
-            ImVec2 box_max = ImVec2(mid.x + ts.x * 0.5f + 6.0f,
-                                    mid.y + ts.y * 0.5f + 4.0f);
-            dl->AddRectFilled(box_min, box_max, IM_COL32(20, 20, 20, 200), 4.0f);
-            dl->AddText(ImVec2(box_min.x + 6.0f, box_min.y + 4.0f), ruler_text, buf);
+            draw_distance(a_grid, b_grid, distance_m, angle_deg);
         } else {
             if (cursor_on_grid) {
                 ImVec2 hint_pos = grid_to_screen(live_cursor_grid);

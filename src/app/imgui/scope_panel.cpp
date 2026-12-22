@@ -160,7 +160,7 @@ static void draw_fft_tab(UiSession& ui) {
                                    peak_freq * 1e-9);
 
                 double sim_freq_marker = sim->freq;
-                ImPlot::DragLineX(1, &sim_freq_marker, ImVec4(1, 0, 0, 1));
+                ImPlot::DragLineX(1, &sim_freq_marker, ImVec4(1, 0, 0, 1), 1.0f, ImPlotDragToolFlags_NoInputs);
 
                 ImPlot::EndPlot();
             }

@@ -317,15 +317,7 @@ void draw_smith_chart(AppState* app) {
     const int count = (int)app->sparam_s11_re.size();
     app->smith_freq_index = std::clamp(app->smith_freq_index, 0, count - 1);
 
-    ImGui::Checkbox("Impedance", &app->smith_show_impedance);
-    ImGui::SameLine();
-    if (!app->smith_show_impedance) {
-        ImGui::TextDisabled("(Admittance view)");
-    }
     ImGui::Checkbox("VSWR Circles", &app->smith_show_vswr_circles);
-    ImGui::SameLine();
-    ImGui::SetNextItemWidth(120.0f);
-    ImGui::InputDouble("Z0 (Ω)", &app->smith_z0, 1.0, 10.0, "%.1f");
 
     ImGui::Separator();
 

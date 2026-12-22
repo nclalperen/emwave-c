@@ -238,7 +238,6 @@ void ensure_composer_initialized(AppState* app) {
     app->composer_pick_region_target_item = -1;
     app->composer_pick_region_start_norm = ImVec2(0.0f, 0.0f);
     app->composer_pick_region_end_norm = ImVec2(1.0f, 1.0f);
-    app->composer_pick_region_snap = true;
     app->composer_request_animation = false;
     app->composer_animation_steps_per_frame = 1;
 }
@@ -357,7 +356,6 @@ void draw_print_composer_contents(AppState* app, SDL_Renderer* renderer, Simulat
         }
     }
     if (!app->composer_user_templates.empty()) {
-        ImGui::SameLine();
         if (ImGui::BeginCombo("User Templates", app->composer_user_templates.front().name)) {
             for (size_t i = 0; i < app->composer_user_templates.size(); ++i) {
                 bool selected = false;
@@ -419,13 +417,8 @@ void draw_print_composer_contents(AppState* app, SDL_Renderer* renderer, Simulat
         app->composer_pick_region_viewport = std::clamp(app->composer_pick_region_viewport, 0, 3);
         app->composer_pick_region_page = app->composer_active_page;
         app->composer_pick_region_target_item = -1;
-        std::snprintf(app->composer_status, sizeof(app->composer_status), "Pick a region on viewport %d", app->composer_pick_region_viewport + 1);
+        std::snprintf(app->composer_status, sizeof(app->composer_status), "Drag over a region in the field");
     }
-    ImGui::SameLine();
-    ImGui::SetNextItemWidth(120.0f);
-    ImGui::SliderInt("Viewport##pick", &app->composer_pick_region_viewport, 0, 3, "Viewport %d");
-    ImGui::SameLine();
-    ImGui::Checkbox("Snap cells", &app->composer_pick_region_snap);
     ImGui::SameLine();
     if (ImGui::Button("Add Region")) composer_add_item(app, page, COMPOSER_REGION, 0, ImVec2(120, 140), ImVec2(360, 240));
 
@@ -499,7 +492,7 @@ void draw_print_composer_contents(AppState* app, SDL_Renderer* renderer, Simulat
     ImGui::SameLine();
     if (ImGui::Button("Distribute Y")) composer_align_selected(page, page.res_w, page.res_h, "distribute_y", app->composer_snap, app->composer_snap_step);
     ImGui::EndDisabled();
-    if (ImGui::Button("Export Page (BMP)")) {
+    if (ImGui::Button("Export Page")) {
         app->composer_request_export = true;
         app->composer_request_page = app->composer_active_page;
         std::snprintf(app->composer_status,
@@ -508,7 +501,7 @@ void draw_print_composer_contents(AppState* app, SDL_Renderer* renderer, Simulat
                       page.name);
     }
     ImGui::SameLine();
-    if (ImGui::Button("Export All Pages (BMP)")) {
+    if (ImGui::Button("Export All Pages")) {
         app->composer_request_export_all = true;
         std::snprintf(app->composer_status,
                       sizeof(app->composer_status),
@@ -620,7 +613,6 @@ void draw_print_composer_contents(AppState* app, SDL_Renderer* renderer, Simulat
     ImGui::SameLine();
     ImGui::TextUnformatted(app->composer_status);
     if (app->composer_last_export_path[0]) {
-        ImGui::SameLine();
         if (ImGui::SmallButton("Copy export folder")) {
             SDL_SetClipboardText(app->composer_last_export_path);
         }

@@ -6,6 +6,7 @@
 #include "sources.h"
 #include "imgui_internal.h"
 
+#include <algorithm>
 #include <cstdio>
 #include <cstring>
 
@@ -400,8 +401,36 @@ int find_source_at_position(const SimulationState* sim, int gx, int gy, int tole
     return -1;
 }
 
+/* Fills the text of the Expression tab. The pulses peak one period after `now`, as those of the Basic tab. */
+static void write_expression_template(AppState& app, int tmpl, double now) {
+    char* expr = app.new_source_expr;
+    const size_t size = sizeof(app.new_source_expr);
+    switch (tmpl) {
+        case 0:
+            std::snprintf(expr, size, "amp * sin(2*pi*freq*t)");
+            break;
+        case 1:
+            std::snprintf(expr, size, "amp * sin((2*pi*freq)*t)");
+            break;
+        case 2:
+            // exp() has brackets of its own because the parser reads exp(a) * b as exp(a * b)
+            std::snprintf(expr, size,
+                          "amp * (exp(-0.5*(freq*(t - %.6g) - 1)^2)) * sin(2*pi*(freq*(t - %.6g) - 1))",
+                          now, now);
+            break;
+        case 3:
+            std::snprintf(expr, size,
+                          "amp * (1 - 2*(pi*(freq*(t - %.6g) - 1))^2) * exp(-(pi*(freq*(t - %.6g) - 1))^2)",
+                          now, now);
+            break;
+        default:
+            expr[0] = '\0';
+            break;
+    }
+}
+
 /* Basic and Expression tabs of the New Source modal. */
-static void draw_new_source_tabs(AppState& app) {
+static void draw_new_source_tabs(AppState& app, const SimulationState* sim) {
     if (ImGui::BeginTabBar("NewSourceTabs")) {
         if (ImGui::BeginTabItem("Basic")) {
             app.new_source_tab = 0;
@@ -420,11 +449,10 @@ static void draw_new_source_tabs(AppState& app) {
                 if (f_ghz <= 0.0f) f_ghz = 0.001f;
                 app.new_source_freq_ghz = f_ghz;
             }
-            ImGui::SliderFloat("Phase (deg)", &app.new_source_phase_deg, -180.0f, 180.0f, "%.1f");
             ImGui::SliderFloat("Sigma^2 (footprint)", &app.new_source_sigma2, 0.1f, 10.0f, "%.2f");
             ImGui::Spacing();
-            ImGui::TextDisabled("Basic parameters feed both classic CW/pulse types and the\n"
-                                "A, f parameters in expression mode.");
+            ImGui::TextDisabled("Amplitude and frequency are amp and freq\n"
+                                "in expression mode.");
             ImGui::EndTabItem();
         }
         if (ImGui::BeginTabItem("Expression")) {
@@ -436,38 +464,22 @@ static void draw_new_source_tabs(AppState& app) {
                 "Ricker wavelet",
                 "Custom (blank)"
             };
-            int tmpl = app.new_source_template;
-            if (tmpl < 0 || tmpl >= 5) tmpl = 0;
-            if (ImGui::Combo("Template", &tmpl, tmpl_names, IM_ARRAYSIZE(tmpl_names))) {
-                app.new_source_template = tmpl;
-                switch (tmpl) {
-                    case 0:
-                        std::snprintf(app.new_source_expr,
-                                      sizeof(app.new_source_expr),
-                                      "A * sin(2*pi*f*t)");
-                        break;
-                    case 1:
-                        std::snprintf(app.new_source_expr,
-                                      sizeof(app.new_source_expr),
-                                      "A * sin(omega*t)");
-                        break;
-                    case 2:
-                        std::snprintf(app.new_source_expr,
-                                      sizeof(app.new_source_expr),
-                                      "A * exp(-((t - t0)/tau)^2) * sin(2*pi*f*(t - t0))");
-                        break;
-                    case 3:
-                        std::snprintf(app.new_source_expr,
-                                      sizeof(app.new_source_expr),
-                                      "A * (1 - 2*(pi*f*(t - t0))^2) * exp(-(pi*f*(t - t0))^2)");
-                        break;
-                    default:
-                        app.new_source_expr[0] = '\0';
-                        break;
+            const int blank = IM_ARRAYSIZE(tmpl_names) - 1;
+            // An empty text is no template, whatever was chosen for the source before
+            if (!app.new_source_expr[0]) app.new_source_template = blank;
+            const int tmpl = std::clamp(app.new_source_template, 0, blank);
+            if (ImGui::BeginCombo("Template", tmpl_names[tmpl])) {
+                for (int i = 0; i <= blank; ++i) {
+                    if (ImGui::Selectable(tmpl_names[i], i == tmpl)) {
+                        app.new_source_template = i;
+                        write_expression_template(app, i, sim ? (double)sim->timestep * sim->dt : 0.0);
+                    }
+                    if (i == tmpl) ImGui::SetItemDefaultFocus();
                 }
+                ImGui::EndCombo();
             }
-            ImGui::TextDisabled("Variables: t (s), A (amplitude), f (Hz), omega = 2*pi*f.\n"
-                                "Optional t0 and tau may be used in templates.");
+            ImGui::TextDisabled("Variables: t (s), amp (A), freq (f, in Hz), pi. omega is 2*pi*freq.\n"
+                                "Functions: sin, cos, exp, sqrt, abs.");
             ImGui::InputTextMultiline("##src_expr",
                                       app.new_source_expr,
                                       sizeof(app.new_source_expr),
@@ -589,7 +601,7 @@ void draw_new_source_modal(UiSession& ui) {
         if (field_idx < 0 || field_idx > 2) field_idx = 0;
         app.new_source_field = field_idx;
 
-        draw_new_source_tabs(app);
+        draw_new_source_tabs(app, ui.sim);
 
         ImGui::Separator();
         bool want_add = false;

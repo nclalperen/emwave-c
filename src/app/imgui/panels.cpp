@@ -90,12 +90,13 @@ void draw_grid_panel(WizardState* wizard, AppState* app) {
     ImGui::Unindent();
 }
 
-void draw_run_settings_panel(WizardState* wizard, AppState* app) {
+void draw_run_settings_panel(WizardState* wizard, AppState* /*app*/) {
     if (!wizard) return;
     ImGui::SetNextItemOpen(true, ImGuiCond_Once);
     if (!ImGui::CollapsingHeader("Run Settings")) return;
 
     ImGui::Indent();
+    ImGui::TextWrapped("Only for emwave_cli: save the scene with Ctrl+S and run it there.");
     const char* run_modes[] = {"Fixed steps", "Sweep"};
     int run_mode_idx = (wizard->cfg.run_mode == SIM_RUN_MODE_SWEEP) ? 1 : 0;
     if (ImGui::Combo("Run Mode", &run_mode_idx, run_modes, IM_ARRAYSIZE(run_modes))) {
@@ -136,15 +137,6 @@ void draw_run_settings_panel(WizardState* wizard, AppState* app) {
         ImGui::TextDisabled("Switch to Advanced mode for profiling/logging options.");
     }
 
-    ImGui::Separator();
-    if (ImGui::Button("Apply Run Settings & Restart")) {
-        if (app) {
-            app->request_rebootstrap = true;
-            std::snprintf(app->rebootstrap_message,
-                          sizeof(app->rebootstrap_message),
-                          "Rebooted after run settings update");
-        }
-    }
     ImGui::Unindent();
 }
 

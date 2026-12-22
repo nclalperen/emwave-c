@@ -249,9 +249,7 @@ struct AppState {
     double sparam_bandwidth_hz;
     char sparam_csv_path[260];
     bool smith_chart_open;
-    bool smith_show_impedance;
     bool smith_show_vswr_circles;
-    double smith_z0;
     int smith_freq_index;
     bool request_rebootstrap;
     char rebootstrap_message[128];
@@ -289,7 +287,6 @@ struct AppState {
     int new_source_template;   // expression template index
     float new_source_amp;
     float new_source_freq_ghz;
-    float new_source_phase_deg;
     float new_source_sigma2;
     char new_source_expr[SOURCE_EXPR_MAX_LEN];
 
@@ -340,7 +337,6 @@ struct AppState {
     int composer_pick_region_target_item;
     ImVec2 composer_pick_region_start_norm;
     ImVec2 composer_pick_region_end_norm;
-    bool composer_pick_region_snap;
 };
 
 struct WizardState {
