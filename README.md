@@ -9,8 +9,8 @@
 
 emwave-c solves Maxwell's equations on a 2D Yee grid using the finite-difference
 time-domain (FDTD) method and renders the field live at interactive frame rates.
-You can paint materials onto the grid, drop sources, place probes and ports, and
-watch waves propagate, reflect, and interfere in real time — or run the same
+You can paint materials onto the grid, drop sources, follow the field at a probe,
+and watch waves propagate, reflect, and interfere in real time — or run the same
 scenes headlessly from the command line to script S-parameter sweeps.
 
 ![emwave-c demo](recordings/manual_test.gif)
@@ -28,11 +28,11 @@ scenes headlessly from the command line to script S-parameter sweeps.
 - Measurement ports and frequency sweeps that produce S21 curves as CSV
 
 **Interactive front-ends**
-- `emwave` — SDL2 UI with paint tools, dual probes, live scope and FFT panes,
-  color-mapped field view, and CSV export
-- `emwave_imgui` — Dear ImGui + ImPlot front-end with dockable panels, a
-  material-block editor, measurement tools, layout presets, and animation
-  recording
+- `emwave` — SDL2 UI with paint tools, a probe with a live scope, a
+  color-mapped field view, and CSV export of the scope's spectrum
+- `emwave_imgui` — Dear ImGui + ImPlot front-end with dockable panels, scope
+  and FFT panes, a material-block editor, measurement tools, layout presets,
+  and animation recording
 - `emwave_cli` — headless runner for batch jobs, CI, and parameter sweeps;
   no SDL dependency at all
 
@@ -42,7 +42,8 @@ scenes headlessly from the command line to script S-parameter sweeps.
   [`configs/SCHEMA.md`](configs/SCHEMA.md)
 - Bundled examples: a waveguide with a dielectric block and a published iris
   filter, both set up for S-parameter sweeps ([`docs/SCENES.md`](docs/SCENES.md))
-- CLI flags override any JSON value, so one scene file serves many runs
+- CLI flags override the scene's grid, sweep, run, and boundary settings, so one
+  scene file serves many runs
 
 ## Quick start
 
@@ -51,13 +52,14 @@ fetch them into an existing clone):
 
 ```bash
 git clone --recurse-submodules https://github.com/nclalperen/emwave-c.git
+cd emwave-c
 # existing clone: git submodule update --init
 ```
 
 ### Linux / macOS
 
 ```bash
-# Ubuntu: sudo apt-get install -y cmake ninja-build libsdl2-dev libsdl2-ttf-dev
+# Ubuntu: sudo apt-get install -y build-essential cmake ninja-build libsdl2-dev libsdl2-ttf-dev
 # macOS:  brew install cmake ninja sdl2 sdl2_ttf
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build build -j
@@ -66,16 +68,21 @@ cmake --build build -j
 
 ### Windows (Visual Studio + vcpkg)
 
+You need Git, a current [CMake](https://cmake.org/download/), Visual Studio with
+the "Desktop development with C++" workload, and
+[vcpkg](https://learn.microsoft.com/vcpkg/get_started/get-started) with
+`VCPKG_ROOT` set to its folder. `git` and `cmake` have to be on your `PATH`.
+The first configure builds SDL2 and SDL2_ttf.
+
 ```powershell
-.\scripts\setup.ps1     # one-time dependency helper (optional if vcpkg is installed)
-.\build-msvc.ps1        # add -Clean for a fresh configure
+cmake -S . -B build -DCMAKE_TOOLCHAIN_FILE="$env:VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake" -DVCPKG_TARGET_TRIPLET=x64-windows
+cmake --build build --config Release --parallel
 .\build\Release\emwave.exe
 ```
 
-For the Dear ImGui front-end, use `.\build-imgui.ps1` and run
-`.\build-imgui\Release\emwave_imgui.exe`. MSYS2/MinGW instructions and
-troubleshooting live in [`docs/QUICK_START_WINDOWS.md`](docs/QUICK_START_WINDOWS.md)
-and [`docs/BUILDING_WINDOWS.md`](docs/BUILDING_WINDOWS.md).
+The Dear ImGui front-end is built along with it:
+`.\build\Release\emwave_imgui.exe`. MSYS2 instructions are in
+[`docs/README.md`](docs/README.md#windows-msys2).
 
 ### Headless runs and S-parameter sweeps
 
@@ -95,13 +102,17 @@ CLI flags always win over values in the JSON scene.
 | Key | Action |
 | --- | --- |
 | `Space` / `R` / `C` | Pause · reset · clear fields |
-| Mouse | Place and drag sources; paint materials in paint modes |
+| Mouse | Drag sources, move the probe; paint materials in paint mode (see below) |
 | `T` | Cycle source type (CW → Gaussian → Ricker) |
 | `M` / `I` | Paint mode · paint material |
 | `Y` | Toggle Mur / CPML boundaries |
 | `S` | Toggle S-parameter ports |
 | `B`, `V`, `K` | Theme, accent palette, and field colormap |
-| `F1` | Onboarding overlay with the full cheat sheet |
+| `F1` | Help overlay with more shortcuts |
+
+Known problem: in this front-end the mouse acts on the point one toolbox width to
+the right of the pointer and one menu-bar height below it, 160 and 28 pixels
+at the default layout.
 
 ## Architecture
 
@@ -124,7 +135,7 @@ Windows dependencies are pinned via the vcpkg manifest (`vcpkg.json`).
 ## Testing
 
 ```bash
-cd build && ctest --output-on-failure
+cd build && ctest --output-on-failure   # Visual Studio: add -C Release
 ```
 
 Unit tests cover the FDTD core allocation paths, config loading/validation,
@@ -143,7 +154,7 @@ step and sweep mode) on every push and pull request.
 
 - Multi-threaded/tiled field updates beyond OpenMP loops
 - More bundled scenes (patch antenna, photonic crystal)
-- 2.5D extensions and richer dispersive material models
+- 2.5D extensions and dispersive material models
 
 ## License
 
