@@ -323,7 +323,7 @@ int main(int argc, char** argv) {
                 printf("Saved screenshot to frame.bmp\n");
             }
         }
-        SDL_Delay(UI_DELAY_MS);
+        render_wait_for_next_frame(render);
     }
 
     simulation_runner_shutdown(&runner);

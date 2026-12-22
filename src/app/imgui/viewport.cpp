@@ -267,41 +267,45 @@ static SDL_Color material_color_from_epsilon(double eps) {
     return color;
 }
 
-static void render_material_distribution(RenderContext* render,
-                                         const SimulationState* sim,
-                                         int scale) {
-    if (!render || !render->renderer || !sim || scale <= 0) return;
-    int offset_x = (int)std::lround(render->offset_x);
-    int offset_y = (int)std::lround(render->offset_y);
-    for (int j = 0; j < sim->ny; ++j) {
-        for (int i = 0; i < sim->nx; ++i) {
+/* Draws every cell in the colour of its material. */
+static void render_materials(RenderContext* render,
+                             const SimulationState* sim,
+                             Uint8 alpha,
+                             SDL_BlendMode blend) {
+    if (!render || !render->renderer || !sim) return;
+    int row = 0;
+    Uint32* cells = render_cells_begin(render, sim->nx, sim->ny, &row);
+    if (!cells) return;
+    // Neighbours are mostly the same material, so look its colour up only when it changes
+    double last_eps = -1.0;
+    Uint32 pixel = 0;
+    for (int i = 0; i < sim->nx; ++i) {
+        for (int j = 0; j < sim->ny; ++j) {
             double eps = fdtd_epsilon_at(sim, i, j);
-            SDL_Color color = material_color_from_epsilon(eps);
-            SDL_Rect rect = {i * scale + offset_x, j * scale + offset_y, scale, scale};
-            SDL_SetRenderDrawColor(render->renderer, color.r, color.g, color.b, color.a);
-            SDL_RenderFillRect(render->renderer, &rect);
+            if (eps != last_eps) {
+                SDL_Color color = material_color_from_epsilon(eps);
+                color.a = alpha;
+                pixel = render_cell_pixel(color);
+                last_eps = eps;
+            }
+            cells[j * row + i] = pixel;
         }
     }
+    render_cells_end(render,
+                     (int)std::lround(render->offset_x),
+                     (int)std::lround(render->offset_y),
+                     blend);
+}
+
+static void render_material_distribution(RenderContext* render, const SimulationState* sim) {
+    render_materials(render, sim, 255, SDL_BLENDMODE_NONE);
 }
 
 static void render_material_overlay(RenderContext* render,
                                     const SimulationState* sim,
-                                    int scale,
                                     float alpha) {
-    if (!render || !render->renderer || !sim || scale <= 0) return;
     if (alpha <= 0.0f) return;
-    int offset_x = (int)std::lround(render->offset_x);
-    int offset_y = (int)std::lround(render->offset_y);
-    Uint8 a = (Uint8)(std::fmin(std::fmax(alpha, 0.0f), 1.0f) * 255.0f);
-    for (int j = 0; j < sim->ny; ++j) {
-        for (int i = 0; i < sim->nx; ++i) {
-            double eps = fdtd_epsilon_at(sim, i, j);
-            SDL_Color base = material_color_from_epsilon(eps);
-            SDL_Rect rect = {i * scale + offset_x, j * scale + offset_y, scale, scale};
-            SDL_SetRenderDrawColor(render->renderer, base.r, base.g, base.b, a);
-            SDL_RenderFillRect(render->renderer, &rect);
-        }
-    }
+    render_materials(render, sim, (Uint8)(std::fmin(alpha, 1.0f) * 255.0f), SDL_BLENDMODE_BLEND);
 }
 
 void render_material_outlines(RenderContext* render,
@@ -485,16 +489,11 @@ static void render_viewport_pane(UiSession& ui, ViewportInstance& vp) {
             render_field_channel_heatmap(render, sim, FIELD_CH_HZ, vmax, 1.0, &channel_na);
             break;
         case VIEWPORT_VIZ_MATERIAL:
-            render_material_distribution(render, sim, vp_scale);
+            render_material_distribution(render, sim);
             break;
         case VIEWPORT_VIZ_OVERLAY:
             render_field_channel_heatmap(render, sim, FIELD_CH_EZ, vmax, 1.0, &channel_na);
-            SDL_SetRenderDrawBlendMode(render->renderer, SDL_BLENDMODE_BLEND);
-            render_material_overlay(render,
-                                    sim,
-                                    vp_scale,
-                                    app.material_overlay_alpha);
-            SDL_SetRenderDrawBlendMode(render->renderer, SDL_BLENDMODE_NONE);
+            render_material_overlay(render, sim, app.material_overlay_alpha);
             break;
         default:
             render_field_channel_heatmap(render, sim, FIELD_CH_EZ, vmax, 1.0, &channel_na);
