@@ -7,6 +7,7 @@
 #include "types.h"
 #include "analysis.h"
 #include "app_bootstrap.h"
+#include "fdtd_core.h"
 #include "ui_render.h"
 #include "ui_controls.h"
 #include "cli_runner.h"
@@ -19,10 +20,6 @@
 
 #ifndef PATH_MAX
 #define PATH_MAX 1024
-#endif
-
-#ifdef _OPENMP
-#include <omp.h>
 #endif
 
 typedef struct ScenePresetDesc {
@@ -201,7 +198,7 @@ int main(int argc, char** argv) {
 
     /* Print OpenMP status */
 #ifdef _OPENMP
-    printf("OpenMP enabled with %d threads\n", omp_get_max_threads());
+    printf("OpenMP enabled with %d threads\n", fdtd_thread_count(sim->nx, sim->ny));
 #else
     printf("OpenMP not available - running sequentially\n");
 #endif

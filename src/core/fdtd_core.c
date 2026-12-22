@@ -21,6 +21,10 @@
 #include <omp.h>
 #endif
 
+/* Measured on a busy PC, see fdtd_thread_count() */
+#define CELLS_PER_THREAD 25000
+#define MAX_AUTO_THREADS 16
+
 static int fdtd_alloc_fail_after = -1;
 
 void fdtd_test_set_alloc_fail_after(int count) {
@@ -501,6 +505,32 @@ static double step_e_row(const StepContext* ctx, int i) {
     return absmax;
 }
 
+/* Threads that a step on this grid uses.
+ *
+ * Every step ends with all threads waiting for the last one. On a busy PC a thread
+ * without a free processor holds the others up for many milliseconds, so more
+ * threads than the work needs make a step slower, up to a hundred times. That is
+ * also why a quarter of the processors stays free.
+ *
+ * A number the user chose, by OMP_NUM_THREADS or omp_set_num_threads(), is taken as
+ * it is. OpenMP doesn't tell where its number comes from; without a choice it is the
+ * number of processors. */
+int fdtd_thread_count(int nx, int ny) {
+#ifdef _OPENMP
+    int threads = omp_get_max_threads();
+    int processors = omp_get_num_procs();
+    if (getenv("OMP_NUM_THREADS") || threads != processors) return threads;
+    int useful = (int)((long long)nx * ny / CELLS_PER_THREAD);
+    int limit = processors - processors / 4;
+    if (limit > MAX_AUTO_THREADS) limit = MAX_AUTO_THREADS;
+    if (useful > limit) useful = limit;
+    return useful > 1 ? useful : 1;
+#else
+    (void)nx; (void)ny;
+    return 1;
+#endif
+}
+
 /* Advance H and then E over the whole grid; returns the largest |Ez|.
  *
  * E in row i only needs H of rows i-1 and i, and H in row i only needs the old E
@@ -511,7 +541,7 @@ static double step_e_row(const StepContext* ctx, int i) {
 static double update_fields(const StepContext* ctx) {
     double absmax = 0.0;
     #ifdef _OPENMP
-    #pragma omp parallel reduction(max:absmax)
+    #pragma omp parallel num_threads(fdtd_thread_count(ctx->nx, ctx->ny)) reduction(max:absmax)
     #endif
     {
         int thread = 0, threads = 1;

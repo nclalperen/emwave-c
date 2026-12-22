@@ -4,7 +4,12 @@
 
 #include <check.h>
 #include <math.h>
+#include <stdlib.h>
 #include <string.h>
+
+#ifdef _OPENMP
+#include <omp.h>
+#endif
 
 START_TEST(test_dt_uses_requested_safety) {
     double dx = 0.01;
@@ -149,6 +154,31 @@ START_TEST(test_fdtd_reset_reactivates_valid_ports) {
 }
 END_TEST
 
+START_TEST(test_thread_count_follows_grid_and_user) {
+#ifdef _OPENMP
+    int initial = omp_get_max_threads();
+    int processors = omp_get_num_procs();
+
+    /* The solver's own choice, unless whoever runs this test has made one */
+    if (!getenv("OMP_NUM_THREADS") && initial == processors) {
+        int limit = processors - processors / 4;
+        if (limit > 16) limit = 16;
+        ck_assert_int_eq(fdtd_thread_count(100, 100), 1);
+        ck_assert_int_eq(fdtd_thread_count(250, 200), limit < 2 ? limit : 2);
+        ck_assert_int_eq(fdtd_thread_count(4000, 4000), limit);
+    }
+
+    /* A number the user sets counts for every grid */
+    omp_set_num_threads(processors + 1);
+    ck_assert_int_eq(fdtd_thread_count(100, 100), processors + 1);
+    ck_assert_int_eq(fdtd_thread_count(4000, 4000), processors + 1);
+    omp_set_num_threads(initial);
+#else
+    ck_assert_int_eq(fdtd_thread_count(4000, 4000), 1);
+#endif
+}
+END_TEST
+
 static Suite* fdtd_suite(void) {
     Suite* s = suite_create("fdtd_core");
     TCase* tc = tcase_create("core");
@@ -162,6 +192,7 @@ static Suite* fdtd_suite(void) {
     tcase_add_test(tc, test_fdtd_reset_skips_negative_port_lengths);
     tcase_add_test(tc, test_fdtd_reset_normalizes_port_geometry);
     tcase_add_test(tc, test_fdtd_reset_reactivates_valid_ports);
+    tcase_add_test(tc, test_thread_count_follows_grid_and_user);
     suite_add_tcase(s, tc);
     return s;
 }

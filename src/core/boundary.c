@@ -9,10 +9,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-#ifdef _OPENMP
-#include <omp.h>
-#endif
-
 static CpmlState* cpml_state(SimulationState* state) {
     return state ? &state->cpml : NULL;
 }
@@ -214,9 +210,6 @@ void apply_mur_boundaries(SimulationState* state) {
     if (nx < 2 || ny < 2) return;
 
     int i;
-#ifdef _OPENMP
-    #pragma omp parallel for
-#endif
     for (i = 1; i < nx - 1; i++) {
         /* Bottom boundary (j=0) - use local wave speed */
         double epsr_bot = state->epsr[i][1];
@@ -233,9 +226,6 @@ void apply_mur_boundaries(SimulationState* state) {
 
     /* Left and right boundaries (x-direction) */
     int j;
-#ifdef _OPENMP
-    #pragma omp parallel for
-#endif
     for (j = 1; j < ny - 1; j++) {
         /* Left boundary (i=0) */
         double epsr_left = state->epsr[1][j];
