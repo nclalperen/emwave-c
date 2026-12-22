@@ -281,3 +281,7 @@ endif()
 if (EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/physics/CMakeLists.txt")
   add_subdirectory(tests/physics)
 endif()
+
+if (EMWAVE_UI_AVAILABLE)
+  add_subdirectory(tests/pictures)
+endif()

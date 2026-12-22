@@ -2,6 +2,7 @@
 
 #include <cassert>
 #include <climits>
+#include <cstddef>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -48,23 +49,29 @@ static unsigned char* _stbiw__zlib_compress(unsigned char* data, int data_len, i
     // naive: store uncompressed (zlib with no compression)
     int header_size = 2;
     int adler_size = 4;
-    int block_overhead = 5; // final block header + len + nlen
-    int needed = header_size + block_overhead + data_len + adler_size;
+    const int max_block = 65535; // a block's length field has 16 bits
+    int block_overhead = 5; // block header + len + nlen
+    size_t blocks = ((size_t)data_len + max_block - 1) / max_block;
+    size_t needed = header_size + blocks * block_overhead + (size_t)data_len + adler_size;
+    if (needed > INT_MAX - 4) return nullptr; // the chunk writer counts in int
     unsigned char* out = (unsigned char*)STBIW_MALLOC(needed);
     if (!out) return nullptr;
     unsigned char* p = out;
     *p++ = 0x78; // CMF
     *p++ = 0x01; // FLG (no compression)
-    // single uncompressed block
-    *p++ = 1; // final block, uncompressed
-    unsigned short len = (unsigned short)data_len;
-    unsigned short nlen = ~len;
-    *p++ = (unsigned char)(len & 0xFF);
-    *p++ = (unsigned char)(len >> 8);
-    *p++ = (unsigned char)(nlen & 0xFF);
-    *p++ = (unsigned char)(nlen >> 8);
-    STBIW_MEMCPY(p, data, data_len);
-    p += data_len;
+    for (int pos = 0; pos < data_len;) {
+        int left = data_len - pos;
+        unsigned short len = (unsigned short)STBIW_MIN(left, max_block);
+        unsigned short nlen = ~len;
+        *p++ = (left == len) ? 1 : 0; // uncompressed block, 1 marks the last one
+        *p++ = (unsigned char)(len & 0xFF);
+        *p++ = (unsigned char)(len >> 8);
+        *p++ = (unsigned char)(nlen & 0xFF);
+        *p++ = (unsigned char)(nlen >> 8);
+        STBIW_MEMCPY(p, data + pos, len);
+        p += len;
+        pos += len;
+    }
     // Adler-32
     unsigned int s1 = 1, s2 = 0;
     for (int i = 0; i < data_len; ++i) {
@@ -128,6 +135,7 @@ static void _stbiw_write_chunk(FILE* f, const char* tag, unsigned char* data, in
 int stbi_write_png(const char* filename, int w, int h, int comp, const void* data, int stride_bytes) {
     if (!filename || !data || w <= 0 || h <= 0) return 0;
     if (comp != 3 && comp != 4) return 0;
+    if (w > (INT_MAX / h - 1) / comp) return 0; // too large for the int sizes below
     FILE* f = fopen(filename, "wb");
     if (!f) return 0;
 
@@ -152,14 +160,15 @@ int stbi_write_png(const char* filename, int w, int h, int comp, const void* dat
 
     // Pack data with filter byte per row (0)
     int stride = stride_bytes ? stride_bytes : (w * comp);
-    int raw_len = (stride + 1) * h;
+    int row_len = w * comp; // a source row can be longer than its pixels
+    int raw_len = (row_len + 1) * h;
     unsigned char* raw = (unsigned char*)STBIW_MALLOC(raw_len);
     if (!raw) { fclose(f); return 0; }
     const unsigned char* src = (const unsigned char*)data;
     for (int y = 0; y < h; ++y) {
-        unsigned char* row = raw + y * (stride + 1);
+        unsigned char* row = raw + (size_t)y * (row_len + 1);
         row[0] = 0; // filter type 0
-        STBIW_MEMCPY(row + 1, src + y * stride, stride);
+        STBIW_MEMCPY(row + 1, src + (ptrdiff_t)y * stride, row_len);
     }
 
     int zlen = 0;
