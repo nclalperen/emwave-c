@@ -6,12 +6,10 @@
 
 #include <filesystem>
 
-SDL_Surface* capture_frame(SDL_Renderer* renderer,
-                           int width,
-                           int height,
-                           float scale_factor);
+/* Reads the part of `area` that lies inside the frame. Call it after drawing and before SDL_RenderPresent(). */
+SDL_Surface* capture_frame(SDL_Renderer* renderer, const SDL_Rect& area);
 bool save_surface_png(const std::filesystem::path& path, SDL_Surface* surf);
-/* Creates recordings/ and returns recordings/<prefix>_<local time>.png. */
+/* Returns recordings/<prefix>_<local time>.png and creates recordings/ if it can. */
 std::filesystem::path make_snapshot_path(const char* prefix);
 
 #endif

@@ -33,6 +33,7 @@
 #include "imgui/sources_panel.h"
 #include "imgui/sparameters.h"
 #include "imgui/viewport.h"
+#include "imgui/viewport_context_menu.h"
 #include "imgui/viewport_overlay.h"
 
 /* Next to the program first, so that the working folder does not matter. */
@@ -175,6 +176,7 @@ static void draw_frame(UiSession& ui) {
 
     ImGui::Render();
     ImGui_ImplSDLRenderer2_RenderDrawData(ImGui::GetDrawData(), renderer);
+    take_requested_snapshot(ui);
     process_composer_requests(ui);
     SDL_RenderPresent(renderer);
 }

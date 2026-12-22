@@ -1,8 +1,8 @@
 #include "composer_export.h"
 
+#include "capture.h"
 #include "composer.h"
 #include "composer_render.h"
-#include "png_writer.h"
 
 #include "fdtd_core.h"
 #include "ui_render.h"
@@ -170,10 +170,7 @@ bool export_composer_page(AppState* app,
             log_ffmpeg_attempt(cmdline.c_str(), saved ? 0 : -1);
         }
         if (!saved) {
-            // Fallback: BMP
-            ext = "bmp";
-            std::snprintf(out_path, sizeof(out_path), "recordings/%s.%s", base, ext);
-            saved = (SDL_SaveBMP(out, out_path) == 0);
+            saved = save_surface_png(out_path, out);
         }
     } else if (page.output_format == 2 || page.output_format == 3) {
         // MP4 or GIF via ffmpeg; if ffmpeg missing/fails, fall back to PNG
@@ -181,7 +178,6 @@ bool export_composer_page(AppState* app,
         std::snprintf(out_path, sizeof(out_path), "recordings/%s.%s", base, ext);
         if (ffmpeg_ok) {
             // Write a single-frame raw stream to ffmpeg
-            std::filesystem::create_directories("recordings");
             std::vector<std::string> args;
             args.push_back(ffmpeg_cmd);
             args.push_back("-y");
@@ -250,16 +246,7 @@ bool export_composer_page(AppState* app,
         if (!saved) {
             // fallback to PNG
             std::snprintf(out_path, sizeof(out_path), "recordings/%s.png", base);
-            SDL_Surface* conv = SDL_ConvertSurfaceFormat(out, SDL_PIXELFORMAT_RGBA32, 0);
-            if (conv) {
-                saved = stbi_write_png(out_path,
-                                       conv->w,
-                                       conv->h,
-                                       4,
-                                       conv->pixels,
-                                       conv->pitch) == 1;
-                SDL_FreeSurface(conv);
-            }
+            saved = save_surface_png(out_path, out);
             if (ffmpeg_ok) {
                 ui_log_add(app, "FFmpeg export failed, saved PNG instead: %s", out_path);
             } else {
