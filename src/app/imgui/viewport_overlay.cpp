@@ -344,12 +344,6 @@ static int draw_viewport_panes(UiSession& ui) {
         if (vp_scale < 1) vp_scale = 1;
         ImVec2 viewport_offset = compute_viewport_offset(vp, sim, vp_scale);
 
-        if (app.composer_pick_region_active && ImGui::IsKeyPressed(ImGuiKey_Escape)) {
-            app.composer_pick_region_active = false;
-            app.composer_pick_region_dragging = false;
-            std::snprintf(app.composer_status, sizeof(app.composer_status), "Region pick canceled");
-        }
-
         if (!ui.show_help_overlay) {
             handle_region_pick(ui, vp, vp_idx, p0, viewport_offset, vp_scale);
             draw_scene_markers(ui, vp, p0, viewport_offset, vp_scale);
