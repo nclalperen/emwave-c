@@ -27,11 +27,11 @@ void draw_help_overlay(UiSession& ui) {
                 ImGui::NextColumn();
                 ImGui::TextUnformatted("F2");
                 ImGui::NextColumn();
-                ImGui::TextUnformatted("Save screenshot");
+                ImGui::TextUnformatted("Beginner layout");
                 ImGui::NextColumn();
                 ImGui::TextUnformatted("F3");
                 ImGui::NextColumn();
-                ImGui::TextUnformatted("Export scope FFT");
+                ImGui::TextUnformatted("Power User layout");
                 ImGui::NextColumn();
                 ImGui::TextUnformatted("F5");
                 ImGui::NextColumn();
@@ -92,7 +92,6 @@ void draw_help_overlay(UiSession& ui) {
                 ImGui::BulletText("Analysis menu \xE2\x86\x92 S-Parameters window");
                 ImGui::BulletText("Plots show S21 vs frequency, and S11 and VSWR if the file has them");
                 ImGui::BulletText("-3 dB bandwidth markers derived from peak S21");
-                ImGui::BulletText("Export enhanced CSV with VSWR and annotations");
                 ImGui::BulletText("Smith Chart window visualizes reflection coefficients");
                 ImGui::EndTabItem();
             }
