@@ -110,10 +110,6 @@ CLI flags always win over values in the JSON scene.
 | `B`, `V`, `K` | Theme, accent palette, and field colormap |
 | `F1` | Help overlay with more shortcuts |
 
-Known problem: in this front-end the mouse acts on the point one toolbox width to
-the right of the pointer and one menu-bar height below it, 160 and 28 pixels
-at the default layout.
-
 ## Architecture
 
 ```

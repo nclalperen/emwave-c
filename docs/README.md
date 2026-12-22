@@ -117,7 +117,7 @@ After building, launch from the project root, where the front-ends find `configs
 ### Controls at a glance (SDL front-end)
 - `Space` pause/resume, `R` reset, `C` clear fields.
 - `Y` toggle Mur vs CPML boundaries; `7`/`8`/`9` pick a CPML preset.
-- Mouse drag moves sources, a click elsewhere moves the probe; `1`-`3` switch sources on and off. The mouse acts on the point one toolbox width to the right of the pointer and one menu-bar height below it (a known problem).
+- Mouse drag moves sources, a click elsewhere moves the probe; `1`-`3` switch sources on and off.
 - `M` toggles paint mode, `I` cycles its material (PEC, PMC, dielectric), and `O`/`P` lower or raise the dielectric's `epsr`.
 - `T` cycles source types (CW, Gaussian, Ricker). The bottom timeline tray hosts sliders for frequency and steps/frame for precise control.
 - `L` toggles the on-screen legend; `H` freezes the color scale; `J` freezes the scope scale; `S` toggles S-parameter ports.
