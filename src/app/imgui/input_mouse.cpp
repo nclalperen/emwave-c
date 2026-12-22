@@ -646,6 +646,8 @@ void process_events(UiSession& ui) {
                 handle_mouse_wheel(ui, e);
                 break;
             case SDL_MOUSEBUTTONDOWN:
+                handle_mouse_button(ui, e);
+                return;  // the next key may belong to the text box this click opens, so it waits a frame
             case SDL_MOUSEBUTTONUP:
                 handle_mouse_button(ui, e);
                 break;

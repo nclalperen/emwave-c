@@ -12,6 +12,8 @@
 #include "core/material_library.h"
 #include "ui_render.h"
 
+#include "imgui_internal.h"
+
 #include <cmath>
 #include <cstdio>
 
@@ -59,40 +61,62 @@ void reset_all_views(UiSession& ui) {
     app.hud_pan_timer = 1.0f;
 }
 
+static bool text_box_has_keyboard() {
+    // io.WantTextInput says the same, but one frame late: too late for a key right after the click
+    const ImGuiContext& g = *ImGui::GetCurrentContext();
+    return g.ActiveId != 0 && g.ActiveId == g.InputTextState.ID;
+}
+
+/* Closes the popup on top: a menu with its submenus, a list, a box or a dialog. False if none is open. */
+static bool close_top_popup() {
+    const ImVector<ImGuiPopupData>& open = ImGui::GetCurrentContext()->OpenPopupStack;
+    int level = open.Size - 1;
+    if (level < 0) return false;
+    // A submenu opens again at once under the mouse, so its menu has to go too
+    while (level > 0 && open[level].Window && (open[level].Window->Flags & ImGuiWindowFlags_ChildMenu)) --level;
+    ImGui::ClosePopupToLevel(level, true);
+    return true;
+}
+
+/* Escape closes what is open, one thing at a time, then leaves the tool in use. It never quits. */
+static void handle_escape(UiSession& ui) {
+    AppState& app = ui.app;
+    if (close_top_popup()) return;
+    if (ui.show_help_overlay) {
+        ui.show_help_overlay = false;
+    } else if (app.placing_source) {
+        app.placing_source = false;
+        ui_log_add(&app, "Source tool: cancelled.");
+    } else if (app.placing_block) {
+        app.placing_block = false;
+        app.block_first_set = false;
+        ui_log_add(&app, "Block tool: cancelled.");
+    } else if (app.composer_pick_region_active) {
+        app.composer_pick_region_active = false;
+        app.composer_pick_region_dragging = false;
+        app.pick_region_active = false;
+        ui_log_add(&app, "Region tool: cancelled.");
+    } else if (app.area_mode) {
+        app.area_mode = false;
+        app.current_area.vertices.clear();
+        app.current_area.closed = false;
+        ui_log_add(&app, "Area tool: cancelled");
+    } else if (app.ruler_mode) {
+        app.ruler_mode = false;
+        app.ruler_first_point_set = false;
+        ui_log_add(&app, "Ruler tool: cancelled.");
+    } else if (ui.paint_mode) {
+        toggle_paint_mode(ui);
+    }
+}
+
 /* Shortcuts that work regardless of ImGui focus; returns true when handled. */
 static bool handle_global_shortcut(UiSession& ui, SDL_Keycode key) {
     AppState& app = ui.app;
     switch (key) {
         case SDLK_ESCAPE:
-            if (app.new_source_modal_open) {
-                // Let ImGui handle closing the popup; don't quit the app.
-                return true;
-            } else if (app.placing_source) {
-                app.placing_source = false;
-                ui_log_add(&app, "Source tool: cancelled.");
-                return true;
-            } else if (app.placing_block) {
-                app.placing_block = false;
-                app.block_first_set = false;
-                ui_log_add(&app, "Block tool: cancelled.");
-                return true;
-            } else if (app.composer_pick_region_active) {
-                app.composer_pick_region_active = false;
-                app.composer_pick_region_dragging = false;
-                app.pick_region_active = false;
-                ui_log_add(&app, "Region tool: cancelled.");
-                return true;
-            } else if (app.area_mode) {
-                app.area_mode = false;
-                app.current_area.vertices.clear();
-                app.current_area.closed = false;
-                ui_log_add(&app, "Area tool: cancelled");
-                return true;
-            } else {
-                ui.running = false;
-                return true;
-            }
-            break;
+            handle_escape(ui);
+            return true;
         case SDLK_q:
             ui.running = false;
             return true;
@@ -504,6 +528,8 @@ static void handle_context_shortcut(UiSession& ui, SDL_Keycode key) {
 
 void handle_key_down(UiSession& ui, const SDL_Event& e) {
     SDL_Keycode key = e.key.keysym.sym;
+    if (text_box_has_keyboard()) return;
+    if (key == SDLK_ESCAPE && e.key.repeat) return;  // held down, it would close one thing after the other
     if (handle_global_shortcut(ui, key)) return;
     if (!ImGui::GetIO().WantCaptureKeyboard) handle_context_shortcut(ui, key);
 }
