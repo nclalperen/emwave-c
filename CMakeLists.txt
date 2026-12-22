@@ -292,4 +292,5 @@ endif()
 
 if (EMWAVE_UI_AVAILABLE)
   add_subdirectory(tests/pictures)
+  add_subdirectory(tests/ui)
 endif()

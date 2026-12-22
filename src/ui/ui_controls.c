@@ -14,6 +14,7 @@
 #include "util.h"
 
 #include <stdlib.h>
+#include <string.h>
 #include <math.h>
 #include <stdio.h>
 
@@ -275,12 +276,53 @@ void ui_update_metrics(UIState* ui, const SimulationState* sim, const Scope* sco
     }
 }
 
-static void apply_paint(UIState* ui, SimulationState* sim, int mx, int my, int scale) {
+/* Turns a position in the window into one in the field, which starts beside the left
+ * panel and below the menu bar. Returns 0 if the position is outside the field. */
+static int window_to_field(const UIState* ui, const SimulationState* sim, int* mx, int* my) {
+    RenderLayout layout;
+    render_layout_compute(&layout, sim->nx, sim->ny, ui->scale,
+                          ui->left_panel_width, ui->right_panel_width,
+                          ui->timeline_height, ui->menu_bar_height);
+    *mx -= layout.viewport.x;
+    *my -= layout.viewport.y;
+    return *mx >= 0 && *my >= 0 && *mx < layout.viewport.w && *my < layout.viewport.h;
+}
+
+/* Cells the current stroke has painted. Painting a cell twice clears it, so a stroke
+ * paints each cell once, however often it comes back before the button is let go. */
+static unsigned char* stroke_cells = NULL;
+static size_t stroke_size = 0;
+static int stroke_nx = 0;
+static int stroke_ny = 0;
+
+static void stroke_reset(void) {
+    if (stroke_cells) memset(stroke_cells, 0, stroke_size);
+}
+
+/* Returns 1 if the stroke comes to this cell for the first time. */
+static int stroke_enters(const SimulationState* sim, int gx, int gy) {
+    if (!stroke_cells || stroke_nx != sim->nx || stroke_ny != sim->ny) {
+        size_t size = (size_t)sim->nx * (size_t)sim->ny;
+        unsigned char* cells = (unsigned char*)calloc(size, 1);
+        if (!cells) return 0;
+        free(stroke_cells);
+        stroke_cells = cells;
+        stroke_size = size;
+        stroke_nx = sim->nx;
+        stroke_ny = sim->ny;
+    }
+    unsigned char* cell = &stroke_cells[(size_t)gx * (size_t)stroke_ny + (size_t)gy];
+    if (*cell) return 0;
+    *cell = 1;
+    return 1;
+}
+
+static void apply_paint(UIState* ui, SimulationState* sim, int mx, int my) {
     if (!ui->paint_mode) return;
-    if (mx < 0 || my < 0) return;
-    if (mx >= sim->nx * scale || my >= sim->ny * scale) return;
-    int gx = mx / scale;
-    int gy = my / scale;
+    if (!window_to_field(ui, sim, &mx, &my)) return;
+    int gx = mx / ui->scale;
+    int gy = my / ui->scale;
+    if (!stroke_enters(sim, gx, gy)) return;
     paint_material_at(sim, gx, gy, ui->paint_type, ui->paint_eps);
 }
 
@@ -323,14 +365,13 @@ int ui_handle_events(UIState* ui, SimulationState* sim, Scope* scope) {
 
         if (e.type == SDL_MOUSEBUTTONDOWN) {
             if (e.button.button == SDL_BUTTON_LEFT) {
+                stroke_reset();
                 if (ui->paint_mode) {
-                    apply_paint(ui, sim, e.button.x, e.button.y, scale);
+                    apply_paint(ui, sim, e.button.x, e.button.y);
                 } else {
-                    int max_x = sim->nx * scale;
-                    int max_y = sim->ny * scale;
                     int mx = e.button.x;
                     int my = e.button.y;
-                    if (mx < max_x && my < max_y) {
+                    if (window_to_field(ui, sim, &mx, &my)) {
                         /* Prefer dragging nearest active source; fall back to moving probe */
                         int idx = find_nearest_source(sim->sources, mx, my, scale, 10.0f * scale);
                         if (idx >= 0) {
@@ -346,10 +387,11 @@ int ui_handle_events(UIState* ui, SimulationState* sim, Scope* scope) {
             }
         } else if (e.type == SDL_MOUSEMOTION) {
             if (ui->paint_mode && (e.motion.state & SDL_BUTTON_LMASK)) {
-                apply_paint(ui, sim, e.motion.x, e.motion.y, scale);
+                apply_paint(ui, sim, e.motion.x, e.motion.y);
             } else if (!ui->paint_mode && ui->drag_src >= 0 && (e.motion.state & SDL_BUTTON_LMASK)) {
                 int mx = e.motion.x;
                 int my = e.motion.y;
+                window_to_field(ui, sim, &mx, &my);  /* outside, the source stops at the edge */
                 int ix = clampi_local(mx / scale, 1, sim->nx - 2);
                 int iy = clampi_local(my / scale, 1, sim->ny - 2);
                 sim->sources[ui->drag_src].ix = ix;
@@ -357,6 +399,7 @@ int ui_handle_events(UIState* ui, SimulationState* sim, Scope* scope) {
             }
         } else if (e.type == SDL_MOUSEBUTTONUP && e.button.button == SDL_BUTTON_LEFT) {
             ui->drag_src = -1;
+            stroke_reset();
         }
 
         if (e.type == SDL_KEYDOWN) {
