@@ -13,6 +13,8 @@
 
 #include <vector>
 
+struct ImGuiWindow;
+
 enum ViewportLayout {
     VIEWPORT_SINGLE = 0,
     VIEWPORT_HORIZONTAL = 1,
@@ -185,9 +187,7 @@ struct AppState {
     float viewport_pan_x;
     float viewport_pan_y;
     bool viewport_panning;
-    ImVec2 toolbar_screen_min;
-    ImVec2 toolbar_screen_size;
-    bool toolbar_valid;
+    ImGuiWindow* field_window;  // the picture area inside the Viewport panel, null while it is hidden
     ImVec2 pan_start_mouse;
     ImVec2 pan_start_offset;
     float hud_zoom_value;

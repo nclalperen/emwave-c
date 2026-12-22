@@ -347,14 +347,6 @@ ViewportInstance* ensure_active_viewport(AppState* app) {
     return nullptr;
 }
 
-bool over_viewport_toolbar(const AppState& app, int mx, int my) {
-    if (!app.toolbar_valid) return false;
-    float x0 = app.toolbar_screen_min.x;
-    float y0 = app.toolbar_screen_min.y;
-    return (float)mx >= x0 && (float)mx <= x0 + app.toolbar_screen_size.x &&
-           (float)my >= y0 && (float)my <= y0 + app.toolbar_screen_size.y;
-}
-
 void sync_zoom_from(AppState* app, const ViewportInstance& vp) {
     if (!app->sync_zoom) return;
     for (int i = 0; i < 4; ++i) {

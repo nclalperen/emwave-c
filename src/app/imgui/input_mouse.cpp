@@ -24,33 +24,25 @@ static bool field_menu_open(const AppState& app) {
     return app.view_config_popup_open || app.context_menu_open;
 }
 
-/* The mouse is on the Cfg box, one of its lists or the right-click menu, not on the field below. */
-static bool over_field_menu(const AppState& app) {
-    const ImGuiWindow* hovered = ImGui::GetCurrentContext()->HoveredWindow;
-    return field_menu_open(app) && hovered && (hovered->RootWindow->Flags & ImGuiWindowFlags_Popup);
-}
-
-/* The field itself is under this point: no other window or menu lies over it, no dialog blocks it. */
-static bool field_is_on_top_at(int x, int y) {
+/* The field gets the mouse at this point: Dear ImGui has no other window, menu, dialog or panel edge there. */
+static bool field_gets_mouse_at(const AppState& app, int x, int y) {
     if (ImGui::GetTopMostPopupModal()) return false;
+    const ImGuiContext& g = *ImGui::GetCurrentContext();
     ImGuiWindow* top = nullptr;
     ImGui::FindHoveredWindowEx(ImVec2((float)x, (float)y), false, &top, nullptr);
-    if (!top) return false;
-    // The panel itself lies above its overlay when it floats, and alone while a top menu is open
-    return top->RootWindow == ImGui::FindWindowByName("ViewportOverlayWindow") ||
-           top->RootWindow == ImGui::FindWindowByName("Viewport");
+    if (!top || top != app.field_window) return false;
+    return !(g.HoveredWindow == top && g.HoveredId != 0);  // the edge that resizes the panel
 }
 
 static void handle_mouse_wheel(UiSession& ui, const SDL_Event& e) {
     AppState& app = ui.app;
-    if (over_field_menu(app)) return;
     SimulationState* sim = ui.sim;
     RenderContext* render = ui.render;
     // Zoom with wheel on the hovered viewport (per-viewport).
     int mx, my;
     SDL_GetMouseState(&mx, &my);
     int hit = (app.viewport_valid && sim) ? get_viewport_at_mouse(app, mx, my) : -1;
-    if (hit >= 0 && !over_viewport_toolbar(app, mx, my)) {
+    if (hit >= 0 && field_gets_mouse_at(app, mx, my)) {
         app.active_viewport_idx = hit;
         ViewportInstance* vp = ensure_active_viewport(&app);
         if (vp && vp->valid) {
@@ -93,7 +85,6 @@ static void handle_middle_down(UiSession& ui, const SDL_Event& e) {
     }
     int mx = e.button.x;
     int my = e.button.y;
-    if (over_viewport_toolbar(app, e.button.x, e.button.y)) return;
     int hit = get_viewport_at_mouse(app, mx, my);
     if (hit < 0) return;
     app.active_viewport_idx = hit;
@@ -114,10 +105,9 @@ static void handle_right_down(UiSession& ui, const SDL_Event& e) {
     AppState& app = ui.app;
     SimulationState* sim = ui.sim;
     SDL_Keymod btn_mod = SDL_GetModState();
-    if (!app.viewport_valid || !sim || !field_is_on_top_at(e.button.x, e.button.y)) {
+    if (!app.viewport_valid || !sim) {
         return;
     }
-    if (over_viewport_toolbar(app, e.button.x, e.button.y)) return;  // Let ImGui handle toolbar interactions
     if (btn_mod & KMOD_SHIFT) {
         int mx = e.button.x;
         int my = e.button.y;
@@ -175,7 +165,6 @@ static void handle_left_down(UiSession& ui, const SDL_Event& e) {
     AppState& app = ui.app;
     WizardState& wizard = ui.wizard;
     SimulationState* sim = ui.sim;
-    ui.left_press_in_field = false;
     // With a menu open the click chooses in it or closes it; it must not also change the field
     if (!app.viewport_valid || field_menu_open(app)) {
         return;
@@ -202,7 +191,6 @@ static void handle_left_down(UiSession& ui, const SDL_Event& e) {
 
     int mx = e.button.x;
     int my = e.button.y;
-    if (over_viewport_toolbar(app, e.button.x, e.button.y)) return;  // Ignore clicks on the viewport toolbar
     int hit = get_viewport_at_mouse(app, mx, my);
     if (hit < 0) return;
     ui.left_press_in_field = true;
@@ -622,6 +610,8 @@ static void handle_window_event(UiSession& ui, const SDL_Event& e) {
 
 static void handle_mouse_button(UiSession& ui, const SDL_Event& e) {
     const bool down = (e.type == SDL_MOUSEBUTTONDOWN);
+    if (down && e.button.button == SDL_BUTTON_LEFT) ui.left_press_in_field = false;
+    if (down && !field_gets_mouse_at(ui.app, e.button.x, e.button.y)) return;
     switch (e.button.button) {
         case SDL_BUTTON_MIDDLE:
             if (down) handle_middle_down(ui, e);
