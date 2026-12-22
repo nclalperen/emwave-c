@@ -35,7 +35,6 @@ void render_material_outlines(RenderContext* render,
                               const SimulationState* sim,
                               int scale);
 ViewportInstance* ensure_active_viewport(AppState* app);
-bool over_viewport_toolbar(const AppState& app, int mx, int my);
 void sync_zoom_from(AppState* app, const ViewportInstance& vp);
 void sync_pan_from(AppState* app, const ViewportInstance& vp);
 void show_zoom_hud(AppState* app, float zoom);

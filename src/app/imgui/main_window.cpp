@@ -62,7 +62,7 @@ static ImGuiID draw_dock_host(UiSession& ui) {
     return dockspace_id;
 }
 
-/* Empty docked window that reserves the area the field is drawn in. */
+/* The panel of the field. draw_viewport_overlay() fills it later in the frame, when the picture is ready. */
 static void draw_viewport_window(AppState& app, ImGuiID dockspace_id) {
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
     ImGuiWindowFlags viewport_flags = ImGuiWindowFlags_NoScrollbar |
@@ -180,22 +180,6 @@ static void draw_toolbar_window(UiSession& ui, ImGuiID dockspace_id) {
         ImGui::PopStyleVar(2);
     }
     ImGui::End();
-}
-
-/* If docking collapses the viewport window to nearly zero, fall back to the host area. */
-static void update_viewport_rect(UiSession& ui) {
-    AppState& app = ui.app;
-    if (!app.viewport_valid) {
-        ImGuiViewport* main_viewport = ImGui::GetMainViewport();
-        ImVec2 host_pos = main_viewport->Pos;
-        ImVec2 host_size = ImVec2(main_viewport->Size.x, main_viewport->Size.y - kStatusBarHeight);
-        if (host_size.y < 0.0f) host_size.y = 0.0f;
-        float menu_h = ImGui::GetFrameHeight();
-        app.viewport_pos = ImVec2(host_pos.x, host_pos.y + menu_h);
-        app.viewport_size = ImVec2(host_size.x, host_size.y - menu_h);
-        app.viewport_valid = (app.viewport_size.x > 4.0f && app.viewport_size.y > 4.0f);
-    }
-    compute_viewport_layout(&app, app.viewport_size);
 }
 
 static void draw_panel_windows(UiSession& ui) {
@@ -326,7 +310,7 @@ void draw_main_window(UiSession& ui) {
     ImGuiID dockspace_id = draw_dock_host(ui);
     draw_viewport_window(app, dockspace_id);
     draw_toolbar_window(ui, dockspace_id);
-    update_viewport_rect(ui);
+    compute_viewport_layout(&app, app.viewport_size);
     draw_panel_windows(ui);
     draw_annotation_popup(&app);
     handle_rebootstrap_request(ui);
