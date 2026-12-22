@@ -39,7 +39,7 @@ void draw_help_overlay(UiSession& ui) {
                 ImGui::NextColumn();
                 ImGui::TextUnformatted("F6");
                 ImGui::NextColumn();
-                ImGui::TextUnformatted("Load CPW filter preset");
+                ImGui::TextUnformatted("Load iris filter preset");
                 ImGui::Columns(1);
 
                 ImGui::Separator();
@@ -47,7 +47,7 @@ void draw_help_overlay(UiSession& ui) {
                 ImGui::BulletText(
                     "Direct manipulation: Paint materials (M/U/I/O/P), drag sources with mouse");
                 ImGui::BulletText(
-                    "Presets: F5 (waveguide), F6 (CPW filter)");
+                    "Presets: F5 (waveguide), F6 (iris filter)");
                 ImGui::BulletText(
                     "Save/Load: Ctrl+S saves to configs/saved_config.json");
                 ImGui::BulletText(

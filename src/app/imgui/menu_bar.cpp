@@ -33,8 +33,8 @@ static void draw_file_menu(UiSession& ui) {
             load_preset(ui, "waveguide.json");
         }
 
-        if (ImGui::MenuItem("Load CPW Filter Preset", "F6")) {
-            load_preset(ui, "cpw_filter.json");
+        if (ImGui::MenuItem("Load Iris Filter Preset", "F6")) {
+            load_preset(ui, "iris_filter.json");
         }
 
         ImGui::Separator();
