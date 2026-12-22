@@ -1,13 +1,15 @@
 // =============================================================================
 // emwave-c: Standard Colormap Test
-// Zero is dark, and the colour gets brighter towards both ends.
+// Zero is dark, the colour gets brighter towards both ends, and no field colour
+// comes close to the block outlines.
 // =============================================================================
 
 #include "ui_render.h"
 
 #include <stdio.h>
+#include <stdlib.h>
 
-enum { STEPS = 500, DARK_MAX = 40 };
+enum { STEPS = 500, DARK_MAX = 40, OUTLINE_MIN_DIFF = 100 };
 
 /* u in [-1, 1]: the field value divided by its largest size. */
 static SDL_Color color_at(double u) {
@@ -68,12 +70,28 @@ static int signs_differ(void) {
     return 1;
 }
 
+/* At least one channel has to differ clearly, or the outline disappears in the wave. */
+static int outline_stands_out(void) {
+    SDL_Color o = ui_render_block_outline_color();
+    for (int i = -STEPS; i <= STEPS; ++i) {
+        SDL_Color c = color_at((double)i / STEPS);
+        if (abs(c.r - o.r) < OUTLINE_MIN_DIFF && abs(c.g - o.g) < OUTLINE_MIN_DIFF &&
+            abs(c.b - o.b) < OUTLINE_MIN_DIFF) {
+            printf("Block outline %d,%d,%d is too close to %d/%d, which is %d,%d,%d\n",
+                   o.r, o.g, o.b, i, STEPS, c.r, c.g, c.b);
+            return 0;
+        }
+    }
+    return 1;
+}
+
 int main(void) {
     int ok = 1;
     ok &= zero_is_dark();
     ok &= gets_brighter("Plus", 1.0);
     ok &= gets_brighter("Minus", -1.0);
     ok &= signs_differ();
+    ok &= outline_stands_out();
     ok &= expect_color("Largest plus", color_at(1.0), (SDL_Color){255, 255, 0, 255});
     ok &= expect_color("Largest minus", color_at(-1.0), (SDL_Color){0, 255, 255, 255});
     if (!ok) {

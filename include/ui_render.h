@@ -92,6 +92,9 @@ void ui_render_set_colormap(ColorMapMode mode);
 /* Colour at t in [0, 1]. For a signed field, 0.5 is zero, 1 the largest plus, 0 the largest minus. */
 SDL_Color ui_render_colormap_color(ColorMapMode mode, double t);
 
+/* Colour of the block outlines. It is on none of the field's colour scales. */
+SDL_Color ui_render_block_outline_color(void);
+
 #ifdef __cplusplus
 }
 #endif
