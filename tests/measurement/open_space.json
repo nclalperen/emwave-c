@@ -1,0 +1,5 @@
+{
+  "simulation": { "nx": 128, "ny": 128, "lx": 0.1, "ly": 0.1 },
+  "materials": [],
+  "sources": [ { "type": "gaussian", "x": 0.15, "y": 0.5, "freq": 10.0e9 } ]
+}

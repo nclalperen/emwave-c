@@ -163,7 +163,13 @@ target_include_directories(render_layout_test PRIVATE "${CMAKE_CURRENT_SOURCE_DI
 
 # Link OpenMP if available
 if(OpenMP_C_FOUND)
-    target_link_libraries(emwave_core PUBLIC OpenMP::OpenMP_C)
+    if(MSVC)
+        # PUBLIC, so that every program uses the same OpenMP runtime as the solver.
+        # With two runtimes in one program, each solver thread sees thread 0 of 1.
+        target_compile_options(emwave_core PUBLIC /openmp:llvm)
+    else()
+        target_link_libraries(emwave_core PUBLIC OpenMP::OpenMP_C)
+    endif()
     message(STATUS "OpenMP found - parallel processing enabled")
 else()
     message(STATUS "OpenMP not found - sequential processing only")
@@ -197,13 +203,9 @@ if (MSVC)
     target_compile_definitions(emwave PRIVATE _CRT_SECURE_NO_WARNINGS)
   endif()
   target_compile_definitions(emwave_cli PRIVATE _CRT_SECURE_NO_WARNINGS)
-  # Disable OpenMP collapse warnings and use experimental LLVM OpenMP for better support
+  # Disable OpenMP collapse warnings
   if(OpenMP_C_FOUND)
-    target_compile_options(emwave_core PRIVATE /wd4849 /openmp:llvm)
-    if (TARGET emwave)
-      target_compile_options(emwave PRIVATE /wd4849 /openmp:llvm)
-    endif()
-    target_compile_options(emwave_cli PRIVATE /wd4849 /openmp:llvm)
+    target_compile_options(emwave_core PRIVATE /wd4849)
   endif()
 else()
   target_compile_options(emwave_core PRIVATE -Wall -Wextra -Wno-unused-parameter)
@@ -241,6 +243,8 @@ emwave_copy_bundled_font(emwave_imgui)
 
 install(FILES "${EMWAVE_BUNDLED_FONT}" DESTINATION assets/fonts)
 
+add_test(NAME render_layout_test COMMAND render_layout_test)
+
 add_test(NAME emwave_cli_smoke
   COMMAND emwave_cli
     --config "${CMAKE_SOURCE_DIR}/configs/waveguide.json"
@@ -248,14 +252,17 @@ add_test(NAME emwave_cli_smoke
 
 add_test(NAME emwave_cli_sweep_smoke
   COMMAND emwave_cli
-    --config "${CMAKE_SOURCE_DIR}/configs/cpw_filter.json"
+    --config "${CMAKE_SOURCE_DIR}/configs/waveguide.json"
     --run-mode=sweep)
+
+# The solver uses every core, so `ctest -j` runs these one by one.
+set_tests_properties(emwave_cli_smoke emwave_cli_sweep_smoke PROPERTIES RUN_SERIAL TRUE)
 
 set_tests_properties(emwave_cli_smoke PROPERTIES
   PASS_REGULAR_EXPRESSION "Simulation complete")
 
 set_tests_properties(emwave_cli_sweep_smoke PROPERTIES
-  PASS_REGULAR_EXPRESSION "# freq_Hz,s21_mag")
+  PASS_REGULAR_EXPRESSION "Wrote sweep_s21.csv \\(15 points\\)")
 
 if (EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/unit/CMakeLists.txt")
   add_subdirectory(tests/unit)

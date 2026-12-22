@@ -40,8 +40,8 @@ scenes headlessly from the command line to script S-parameter sweeps.
 - Scenes are plain JSON (`configs/`), covering grid size, materials, sources,
   ports, boundaries, and sweep settings — documented in
   [`configs/SCHEMA.md`](configs/SCHEMA.md)
-- Bundled examples: a dielectric-loaded waveguide and a coplanar-waveguide
-  filter set up for S-parameter sweeps ([`docs/SCENES.md`](docs/SCENES.md))
+- Bundled examples: a waveguide with a dielectric block and a published iris
+  filter, both set up for S-parameter sweeps ([`docs/SCENES.md`](docs/SCENES.md))
 - CLI flags override any JSON value, so one scene file serves many runs
 
 ## Quick start
@@ -83,8 +83,8 @@ and [`docs/BUILDING_WINDOWS.md`](docs/BUILDING_WINDOWS.md).
 # Fixed-step run of the waveguide scene
 ./build/emwave_cli --config configs/waveguide.json --run-steps=2000 --profile
 
-# Frequency sweep of the CPW filter → prints S21 per frequency (CSV)
-./build/emwave_cli --config configs/cpw_filter.json --run-mode=sweep
+# Frequency sweep of the iris filter → prints S21 and S11 per frequency (CSV)
+./build/emwave_cli --config configs/iris_filter.json --run-mode=sweep
 ```
 
 Useful flags: `--boundary=cpml|mur`, `--probe-log=PATH`, `--profile`.

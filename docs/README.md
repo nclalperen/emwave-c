@@ -97,7 +97,7 @@ The tests cover configuration loading/validation, FDTD core allocation paths, an
 The `emwave_cli` binary runs the solver without any SDL/UI dependencies so you can script sweeps and batch runs:
 ```bash
 ./build/emwave_cli --config configs/waveguide.json --run-steps=2000
-./build/emwave_cli --config configs/cpw_filter.json --run-mode=sweep
+./build/emwave_cli --config configs/iris_filter.json --run-mode=sweep
 ```
 Key flags:
 - `--config=PATH` loads a JSON scene (see `configs/SCHEMA.md`).
@@ -129,7 +129,7 @@ After building, launch from the build directory or project root:
 - Override runtime parameters from the CLI; flags always win over JSON values.
   ```bash
   ./build/emwave --config configs/waveguide.json
-  ./build/emwave --config configs/cpw_filter.json --nx=768 --ny=512 --tmax=2000
+  ./build/emwave --config configs/waveguide.json --boundary=mur
   ```
 - Output artifacts:
   - `probe.txt` - probe samples for each timestep.

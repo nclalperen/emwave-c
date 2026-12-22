@@ -58,5 +58,16 @@ jobs:
         run: |
           if (!(Test-Path build/Release/emwave.exe)) { throw "emwave.exe is missing" }
           if (!(Test-Path build/Release/emwave_imgui.exe)) { throw "emwave_imgui.exe is missing" }
+      - name: Check that no program loads two OpenMP runtimes
+        run: |
+          $mixed = @()
+          Get-ChildItem build -Recurse -Filter *.exe | Where-Object { $_.FullName -match '\\Release\\' } | ForEach-Object {
+            $text = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($_.FullName))
+            $found = @([regex]::Matches($text, '(?i)(vcomp|libomp)140[^\0]*?\.dll') | ForEach-Object { $_.Value.ToLower() } | Sort-Object -Unique)
+            Write-Output "$($_.Name): $($found -join ', ')"
+            if ($found.Count -gt 1) { $mixed += $_.Name }
+          }
+          if ($mixed) { throw "Two OpenMP runtimes in: $($mixed -join ', ')" }
       - name: Test
+        if: ${{ !cancelled() }}
         run: ctest --test-dir build -C Release --output-on-failure

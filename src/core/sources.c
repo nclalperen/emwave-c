@@ -224,10 +224,7 @@ void inject_source_into_Ez(Source* s, SimulationState* state, double dt) {
             if (i > 0 && i < state->nx && j > 0 && j < state->ny) {
                 double r2 = (double)(di*di + dj*dj);
                 double w = exp(-r2 / s->sigma2);
-                double val = A * w;
-
-                /* Saturating injection to reduce reflections */
-                field[i][j] += val / (1.0 + fabs(val) * 0.1);
+                field[i][j] += A * w;
             }
         }
     }
