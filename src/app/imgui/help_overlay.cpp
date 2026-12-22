@@ -57,9 +57,9 @@ void draw_help_overlay(UiSession& ui) {
                 ImGui::BulletText(
                     "I/O/P keys only in legacy mode (no material selected)");
                 ImGui::BulletText("Viewports: Alt+1/2/3/4 for Single/H/V/Quad; hover sets active");
-                ImGui::BulletText("Viz mode per viewport via toolbar; sync zoom/pan toggles available");
+                ImGui::BulletText("Cfg box in the viewport: Channel per viewport, Sync Zoom, Sync Pan");
                 ImGui::BulletText("Zoom: Mouse wheel, Ctrl+= / Ctrl+-, Reset: Ctrl+0 or Home");
-                ImGui::BulletText("Pan: Middle drag or Shift+Right drag, Arrow keys (Shift = fast)");
+                ImGui::BulletText("Pan: Shift+Right drag or Alt+Left drag, Arrow keys (Shift = fast)");
 
                 ImGui::Separator();
                 ImGui::TextUnformatted("Press F1 again to close this window.");
@@ -76,17 +76,17 @@ void draw_help_overlay(UiSession& ui) {
                 ImGui::BulletText("I/O/P: Legacy manual mode (when no material selected)");
                 ImGui::Spacing();
                 ImGui::TextUnformatted("Material Visualization:");
-                ImGui::BulletText("E key: Cycle view modes (Field \xE2\x86\x92 Material \xE2\x86\x92 Overlay)");
-                ImGui::BulletText("View menu \xE2\x86\x92 toggles for overlay alpha, outlines, legend");
+                ImGui::BulletText("Cfg box \xE2\x86\x92 Channel: fields, Material or Overlay");
+                ImGui::BulletText("View menu \xE2\x86\x92 Material Legend");
                 ImGui::BulletText("Material legend lists library materials with colors");
                 ImGui::Spacing();
-                ImGui::TextUnformatted("View Modes:");
-                ImGui::BulletText("Field: Standard Ez field visualization");
+                ImGui::TextUnformatted("Channels in the Cfg box:");
+                ImGui::BulletText("Ez, |Ez|, Hx, Hy, |H|, Sx, Sy, |S|: field and power flow");
                 ImGui::BulletText("Material: Show eps distribution with material colors");
                 ImGui::BulletText("Overlay: Field + semi-transparent material layer");
-                ImGui::BulletText("Per-viewport viz: toolbar selector (Field/Material/Overlay/Magnitude)");
+                ImGui::BulletText("Each viewport has its own channel");
                 ImGui::BulletText("Layouts: Alt+1/2/3/4 (Single/Horz/Vert/Quad), hover sets active pane");
-                ImGui::BulletText("Sync: optional sync zoom/pan toggles in toolbar");
+                ImGui::BulletText("Cfg box \xE2\x86\x92 Sync Zoom, Sync Pan: move all panes together");
                 ImGui::Spacing();
                 ImGui::TextUnformatted("S-Parameters:");
                 ImGui::BulletText("Analysis menu \xE2\x86\x92 S-Parameters window");

@@ -20,8 +20,30 @@ static void end_panning(UiSession& ui) {
     ui.panning_viewport_idx = -1;
 }
 
+static bool field_menu_open(const AppState& app) {
+    return app.view_config_popup_open || app.context_menu_open;
+}
+
+/* The mouse is on the Cfg box, one of its lists or the right-click menu, not on the field below. */
+static bool over_field_menu(const AppState& app) {
+    const ImGuiWindow* hovered = ImGui::GetCurrentContext()->HoveredWindow;
+    return field_menu_open(app) && hovered && (hovered->RootWindow->Flags & ImGuiWindowFlags_Popup);
+}
+
+/* The field itself is under this point: no other window or menu lies over it, no dialog blocks it. */
+static bool field_is_on_top_at(int x, int y) {
+    if (ImGui::GetTopMostPopupModal()) return false;
+    ImGuiWindow* top = nullptr;
+    ImGui::FindHoveredWindowEx(ImVec2((float)x, (float)y), false, &top, nullptr);
+    if (!top) return false;
+    // The panel itself lies above its overlay when it floats, and alone while a top menu is open
+    return top->RootWindow == ImGui::FindWindowByName("ViewportOverlayWindow") ||
+           top->RootWindow == ImGui::FindWindowByName("Viewport");
+}
+
 static void handle_mouse_wheel(UiSession& ui, const SDL_Event& e) {
     AppState& app = ui.app;
+    if (over_field_menu(app)) return;
     SimulationState* sim = ui.sim;
     RenderContext* render = ui.render;
     // Zoom with wheel on the hovered viewport (per-viewport).
@@ -92,7 +114,7 @@ static void handle_right_down(UiSession& ui, const SDL_Event& e) {
     AppState& app = ui.app;
     SimulationState* sim = ui.sim;
     SDL_Keymod btn_mod = SDL_GetModState();
-    if (!app.viewport_valid || !sim) {
+    if (!app.viewport_valid || !sim || !field_is_on_top_at(e.button.x, e.button.y)) {
         return;
     }
     if (over_viewport_toolbar(app, e.button.x, e.button.y)) return;  // Let ImGui handle toolbar interactions
@@ -153,7 +175,9 @@ static void handle_left_down(UiSession& ui, const SDL_Event& e) {
     AppState& app = ui.app;
     WizardState& wizard = ui.wizard;
     SimulationState* sim = ui.sim;
-    if (!app.viewport_valid) {
+    ui.left_press_in_field = false;
+    // With a menu open the click chooses in it or closes it; it must not also change the field
+    if (!app.viewport_valid || field_menu_open(app)) {
         return;
     }
     if (SDL_GetModState() & KMOD_ALT) {
@@ -181,6 +205,7 @@ static void handle_left_down(UiSession& ui, const SDL_Event& e) {
     if (over_viewport_toolbar(app, e.button.x, e.button.y)) return;  // Ignore clicks on the viewport toolbar
     int hit = get_viewport_at_mouse(app, mx, my);
     if (hit < 0) return;
+    ui.left_press_in_field = true;
     app.active_viewport_idx = hit;
     ViewportInstance* vp = ensure_active_viewport(&app);
     if (!vp) return;
@@ -469,8 +494,9 @@ static void handle_mouse_motion(UiSession& ui, const SDL_Event& e) {
                 (double)iy / ny1;
         }
     }
-    // Then handle paint drag
-    else if (ui.paint_mode &&
+    // Then handle paint drag, but only for a press that began in the field: one that chose in a
+    // menu or closed it must not paint when the mouse moves before the button is let go
+    else if (ui.paint_mode && ui.left_press_in_field && !field_menu_open(app) &&
              (e.motion.state & SDL_BUTTON_LMASK)) {
         if (!app.viewport_valid) {
             return;

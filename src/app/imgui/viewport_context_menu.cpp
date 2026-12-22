@@ -41,13 +41,14 @@ void draw_viewport_context_menu(UiSession& ui, ViewportInstance* active_vp, int 
     WizardState& wizard = ui.wizard;
     SimulationState* sim = ui.sim;
     RenderContext* render = ui.render;
-    if (app.show_context_menu) {
+    // A right-click elsewhere first closes the menu that is open; it opens again at the new place after that
+    if (app.show_context_menu && !app.context_menu_open) {
         ImGui::OpenPopup("ViewportContextMenu");
         ImGui::SetNextWindowPos(app.context_menu_pos, ImGuiCond_Always);
         app.show_context_menu = false; // consume request
     }
-    bool context_popup_open = ImGui::BeginPopup("ViewportContextMenu");
-    if (context_popup_open) {
+    app.context_menu_open = ImGui::BeginPopup("ViewportContextMenu");
+    if (app.context_menu_open) {
         int cx = app.context_menu_cell_i;
         int cy = app.context_menu_cell_j;
         ImGui::Text("Cell (%d, %d)", cx, cy);
@@ -56,7 +57,6 @@ void draw_viewport_context_menu(UiSession& ui, ViewportInstance* active_vp, int 
             if (ImGui::MenuItem("Save viewport snapshot (PNG)")) save_viewport_snapshot(ui);
             ImGui::Separator();
         }
-        if (ui.paused && ImGui::MenuItem("Save viewport snapshot (PNG)")) save_viewport_snapshot(ui);
         if (ImGui::MenuItem("Add Source Here")) {
             create_new_source_at(&wizard, sim, &app, cx, cy);
             app.show_context_menu = false;
@@ -109,7 +109,5 @@ void draw_viewport_context_menu(UiSession& ui, ViewportInstance* active_vp, int 
             SDL_SetClipboardText(buf);
         }
         ImGui::EndPopup();
-    } else {
-        app.show_context_menu = false;
     }
 }

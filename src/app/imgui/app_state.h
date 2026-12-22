@@ -255,6 +255,8 @@ struct AppState {
     AreaMeasurement current_area;
     bool annotation_mode;
     bool annotation_popup_open;
+    bool view_config_popup_open;  // "Cfg" box of the viewport toolbar
+    bool context_menu_open;       // right-click menu of the field
     Annotation temp_annotation;
     MeasurementHistory measurements;
     bool show_measurement_history;
@@ -376,6 +378,7 @@ struct UiSession {
     bool show_help_overlay = false;
     bool dragging_source = false;
     int dragged_source_idx = -1;
+    bool left_press_in_field = false;  // the held left button went down in the field, not in a menu
     bool shift_right_panning = false;
     int panning_viewport_idx = -1;
 
