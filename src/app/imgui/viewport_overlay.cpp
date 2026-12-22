@@ -362,8 +362,8 @@ static void toggle_button(const char* label, bool* value, const ImVec4& on_col) 
 }
 
 static void draw_view_config_popup(AppState& app, ViewportInstance* active_vp) {
-    bool cfg_popup_open = ImGui::BeginPopup("ViewportCfgPopup");
-    if (cfg_popup_open) {
+    app.view_config_popup_open = ImGui::BeginPopup("ViewportCfgPopup");
+    if (app.view_config_popup_open) {
         if (active_vp) {
             const char* viz_options[] = {"Ez", "|Ez|", "Hx", "Hy", "|H|", "Sx", "Sy", "|S|", "Ex (n/a)", "Ey (n/a)", "Hz (n/a)", "Material", "Overlay"};
             int v = (int)active_vp->viz_mode;
@@ -735,9 +735,12 @@ void draw_viewport_overlay(UiSession& ui) {
     AppState& app = ui.app;
     SimulationState* sim = ui.sim;
     app.toolbar_valid = false;
-    // Hidden while any popup is open, except the annotation's: that one is about the field
+    // Hidden while any popup is open, except those about the field itself. The Cfg box and the
+    // right-click menu are drawn in here, so ImGui would close them if this were skipped.
+    const bool field_popup_open = app.annotation_popup_open || app.view_config_popup_open ||
+                                  app.context_menu_open;
     const bool block_overlay_for_popup = ImGui::IsPopupOpen("New Source", ImGuiPopupFlags_AnyPopupId) &&
-                                         !app.annotation_popup_open;
+                                         !field_popup_open;
     if (!app.viewport_valid || !ui.viewport_texture || block_overlay_for_popup) return;
     ImGui::SetNextWindowPos(app.viewport_pos);
     ImGui::SetNextWindowSize(app.viewport_size);

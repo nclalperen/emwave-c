@@ -255,6 +255,8 @@ struct AppState {
     AreaMeasurement current_area;
     bool annotation_mode;
     bool annotation_popup_open;
+    bool view_config_popup_open;  // "Cfg" box of the viewport toolbar
+    bool context_menu_open;       // right-click menu of the field
     Annotation temp_annotation;
     MeasurementHistory measurements;
     bool show_measurement_history;

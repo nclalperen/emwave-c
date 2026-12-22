@@ -20,8 +20,19 @@ static void end_panning(UiSession& ui) {
     ui.panning_viewport_idx = -1;
 }
 
+static bool field_menu_open(const AppState& app) {
+    return app.view_config_popup_open || app.context_menu_open;
+}
+
+/* The mouse is on the Cfg box, one of its lists or the right-click menu, not on the field below. */
+static bool over_field_menu(const AppState& app) {
+    const ImGuiWindow* hovered = ImGui::GetCurrentContext()->HoveredWindow;
+    return field_menu_open(app) && hovered && (hovered->RootWindow->Flags & ImGuiWindowFlags_Popup);
+}
+
 static void handle_mouse_wheel(UiSession& ui, const SDL_Event& e) {
     AppState& app = ui.app;
+    if (over_field_menu(app)) return;
     SimulationState* sim = ui.sim;
     RenderContext* render = ui.render;
     // Zoom with wheel on the hovered viewport (per-viewport).
@@ -92,7 +103,7 @@ static void handle_right_down(UiSession& ui, const SDL_Event& e) {
     AppState& app = ui.app;
     SimulationState* sim = ui.sim;
     SDL_Keymod btn_mod = SDL_GetModState();
-    if (!app.viewport_valid || !sim) {
+    if (!app.viewport_valid || !sim || over_field_menu(app)) {
         return;
     }
     if (over_viewport_toolbar(app, e.button.x, e.button.y)) return;  // Let ImGui handle toolbar interactions
@@ -153,7 +164,8 @@ static void handle_left_down(UiSession& ui, const SDL_Event& e) {
     AppState& app = ui.app;
     WizardState& wizard = ui.wizard;
     SimulationState* sim = ui.sim;
-    if (!app.viewport_valid) {
+    // With a menu open the click chooses in it or closes it; it must not also change the field
+    if (!app.viewport_valid || field_menu_open(app)) {
         return;
     }
     if (SDL_GetModState() & KMOD_ALT) {

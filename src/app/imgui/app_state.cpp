@@ -133,6 +133,8 @@ void app_state_init(AppState& app) {
     app.area_mode = false;
     app.annotation_mode = false;
     app.annotation_popup_open = false;
+    app.view_config_popup_open = false;
+    app.context_menu_open = false;
     app.temp_annotation.text[0] = '\0';
     app.temp_annotation.color = ImVec4(1.0f, 1.0f, 0.2f, 1.0f);
     app.temp_annotation.font_size = 14.0f;
