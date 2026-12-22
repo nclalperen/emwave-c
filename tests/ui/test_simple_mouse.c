@@ -28,10 +28,13 @@ static void stop(const char* what) {
 
 static Uint32* draw(int* w, int* h) {
     render_frame(&ctx, sim, ui, NULL, 0.0);
+    /* Without the app's scaling, because newer SDL versions leave out the window's border then. */
+    SDL_RenderSetLogicalSize(ctx.renderer, 0, 0);
     if (SDL_GetRendererOutputSize(ctx.renderer, w, h) != 0) stop("reading the size");
     Uint32* pixels = (Uint32*)malloc((size_t)*w * (size_t)*h * 4);
     if (!pixels || SDL_RenderReadPixels(ctx.renderer, NULL, SDL_PIXELFORMAT_ARGB8888, pixels, *w * 4) != 0)
         stop("reading the pixels");
+    render_frame(&ctx, sim, ui, NULL, 0.0);  /* the mouse needs the scaling back */
     return pixels;
 }
 

@@ -919,13 +919,19 @@ void render_frame(RenderContext* ctx, const SimulationState* state, UIState* ui,
     if (vmax < 1e-6) vmax = 1e-6;
 
     SDL_Rect viewport_rect = to_sdl_rect(&layout.viewport);
-    SDL_RenderSetViewport(ctx->renderer, &viewport_rect);
+    /* Not with a viewport: setting one drops SDL's centring in a resized window, and then
+       the mouse and the panels no longer match the field. */
+    SDL_RenderSetClipRect(ctx->renderer, &viewport_rect);
+    ctx->offset_x = (float)layout.viewport.x;
+    ctx->offset_y = (float)layout.viewport.y;
     SDL_SetRenderDrawColor(ctx->renderer, colors->viewport_bg.r, colors->viewport_bg.g, colors->viewport_bg.b, 255);
     SDL_RenderClear(ctx->renderer);
     double field_vmax = draw_grid(ctx, state, ui->colormap_mode, vmax);
     render_sources(ctx, state->sources);
     render_block_outlines(ctx, state);
-    SDL_RenderSetViewport(ctx->renderer, NULL);
+    ctx->offset_x = 0.0f;
+    ctx->offset_y = 0.0f;
+    SDL_RenderSetClipRect(ctx->renderer, NULL);
 
     render_colorbar(ctx, &layout, ui->colormap_mode);
     render_info_panel(ctx, state, ui, fps_avg, &layout);
