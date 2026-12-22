@@ -7,14 +7,11 @@
 
 #include "config.h"
 #include "app_bootstrap.h"
+#include "fdtd_core.h"
 #include "cli_runner.h"
 
 #include <stdio.h>
 #include <stdlib.h>
-
-#ifdef _OPENMP
-#include <omp.h>
-#endif
 
 int main(int argc, char** argv) {
     SimulationBootstrap bootstrap;
@@ -30,7 +27,7 @@ int main(int argc, char** argv) {
     SimulationState* sim = bootstrap.sim;
 
 #ifdef _OPENMP
-    fprintf(stderr, "OpenMP enabled (%d threads)\n", omp_get_max_threads());
+    fprintf(stderr, "OpenMP enabled (%d threads)\n", fdtd_thread_count(sim->nx, sim->ny));
 #else
     fprintf(stderr, "OpenMP not available - running sequentially\n");
 #endif

@@ -20,6 +20,7 @@ void fdtd_test_set_alloc_fail_after(int count);
 
 /* Simulation control */
 void fdtd_step(SimulationState* state);
+int fdtd_thread_count(int nx, int ny); /* threads a step uses on this grid */
 void fdtd_reset(SimulationState* state);
 void fdtd_clear_fields(SimulationState* state);
 

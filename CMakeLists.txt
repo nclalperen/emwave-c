@@ -273,7 +273,7 @@ add_test(NAME emwave_cli_sweep_smoke
     --config "${CMAKE_SOURCE_DIR}/configs/waveguide.json"
     --run-mode=sweep)
 
-# The solver uses every core, so `ctest -j` runs these one by one.
+# The solver uses several cores, so `ctest -j` runs these one by one.
 set_tests_properties(emwave_cli_smoke emwave_cli_sweep_smoke PROPERTIES RUN_SERIAL TRUE)
 
 set_tests_properties(emwave_cli_smoke PROPERTIES
