@@ -112,7 +112,7 @@ void draw_run_settings_panel(WizardState* wizard, AppState* app) {
         if (wizard->cfg.sweep_stop_hz < wizard->cfg.sweep_start_hz) {
             wizard->cfg.sweep_stop_hz = wizard->cfg.sweep_start_hz;
         }
-        ImGui::InputInt("Steps / point", &wizard->cfg.sweep_steps_per_point);
+        ImGui::InputInt("Step limit (sweep)", &wizard->cfg.sweep_steps_per_point);
         if (wizard->cfg.sweep_steps_per_point < 1) wizard->cfg.sweep_steps_per_point = 1;
     }
 
