@@ -378,6 +378,7 @@ struct UiSession {
     bool show_help_overlay = false;
     bool dragging_source = false;
     int dragged_source_idx = -1;
+    bool left_press_in_field = false;  // the held left button went down in the field, not in a menu
     bool shift_right_panning = false;
     int panning_viewport_idx = -1;
 

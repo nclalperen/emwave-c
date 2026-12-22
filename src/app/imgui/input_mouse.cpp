@@ -172,6 +172,7 @@ static void handle_left_down(UiSession& ui, const SDL_Event& e) {
     AppState& app = ui.app;
     WizardState& wizard = ui.wizard;
     SimulationState* sim = ui.sim;
+    ui.left_press_in_field = false;
     // With a menu open the click chooses in it or closes it; it must not also change the field
     if (!app.viewport_valid || field_menu_open(app)) {
         return;
@@ -201,6 +202,7 @@ static void handle_left_down(UiSession& ui, const SDL_Event& e) {
     if (over_viewport_toolbar(app, e.button.x, e.button.y)) return;  // Ignore clicks on the viewport toolbar
     int hit = get_viewport_at_mouse(app, mx, my);
     if (hit < 0) return;
+    ui.left_press_in_field = true;
     app.active_viewport_idx = hit;
     ViewportInstance* vp = ensure_active_viewport(&app);
     if (!vp) return;
@@ -489,8 +491,9 @@ static void handle_mouse_motion(UiSession& ui, const SDL_Event& e) {
                 (double)iy / ny1;
         }
     }
-    // Then handle paint drag
-    else if (ui.paint_mode &&
+    // Then handle paint drag, but only for a press that began in the field: one that chose in a
+    // menu or closed it must not paint when the mouse moves before the button is let go
+    else if (ui.paint_mode && ui.left_press_in_field && !field_menu_open(app) &&
              (e.motion.state & SDL_BUTTON_LMASK)) {
         if (!app.viewport_valid) {
             return;
