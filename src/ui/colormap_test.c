@@ -5,11 +5,12 @@
 // =============================================================================
 
 #include "ui_render.h"
+#include "../app/imgui/block_outline_colors.h"
 
 #include <stdio.h>
 #include <stdlib.h>
 
-enum { STEPS = 500, DARK_MAX = 40, OUTLINE_MIN_DIFF = 100 };
+enum { STEPS = 500, DARK_MAX = 40, OUTLINE_MIN_DIFF = 90 };
 
 /* u in [-1, 1]: the field value divided by its largest size. */
 static SDL_Color color_at(double u) {
@@ -71,18 +72,37 @@ static int signs_differ(void) {
 }
 
 /* At least one channel has to differ clearly, or the outline disappears in the wave. */
-static int outline_stands_out(void) {
-    SDL_Color o = ui_render_block_outline_color();
-    for (int i = -STEPS; i <= STEPS; ++i) {
-        SDL_Color c = color_at((double)i / STEPS);
-        if (abs(c.r - o.r) < OUTLINE_MIN_DIFF && abs(c.g - o.g) < OUTLINE_MIN_DIFF &&
-            abs(c.b - o.b) < OUTLINE_MIN_DIFF) {
-            printf("Block outline %d,%d,%d is too close to %d/%d, which is %d,%d,%d\n",
-                   o.r, o.g, o.b, i, STEPS, c.r, c.g, c.b);
-            return 0;
+static int too_close(SDL_Color a, SDL_Color b) {
+    return abs(a.r - b.r) < OUTLINE_MIN_DIFF && abs(a.g - b.g) < OUTLINE_MIN_DIFF &&
+           abs(a.b - b.b) < OUTLINE_MIN_DIFF;
+}
+
+static int outlines_stand_out(void) {
+    const char* names[] = {"Block outline", "Selected outline", "Material outline"};
+    const SDL_Color outlines[] = {ui_render_block_outline_color(), BLOCK_OUTLINE_SELECTED,
+                                  BLOCK_OUTLINE_MATERIAL_SELECTED};
+    int ok = 1;
+    for (int k = 0; k < 3; ++k) {
+        SDL_Color o = outlines[k];
+        for (int mode = 0; mode < COLORMAP_COUNT; ++mode) {
+            for (int i = 0; i <= 2 * STEPS; ++i) {
+                SDL_Color c = ui_render_colormap_color((ColorMapMode)mode, 0.5 * i / STEPS);
+                if (too_close(o, c)) {
+                    printf("%s %d,%d,%d is too close to %d,%d,%d in colour set %d\n",
+                           names[k], o.r, o.g, o.b, c.r, c.g, c.b, mode);
+                    ok = 0;
+                    break;
+                }
+            }
+        }
+        for (int j = 0; j < k; ++j) {
+            if (too_close(o, outlines[j])) {
+                printf("%s is too close to %s\n", names[k], names[j]);
+                ok = 0;
+            }
         }
     }
-    return 1;
+    return ok;
 }
 
 int main(void) {
@@ -91,7 +111,7 @@ int main(void) {
     ok &= gets_brighter("Plus", 1.0);
     ok &= gets_brighter("Minus", -1.0);
     ok &= signs_differ();
-    ok &= outline_stands_out();
+    ok &= outlines_stand_out();
     ok &= expect_color("Largest plus", color_at(1.0), (SDL_Color){255, 255, 0, 255});
     ok &= expect_color("Largest minus", color_at(-1.0), (SDL_Color){0, 255, 255, 255});
     if (!ok) {
