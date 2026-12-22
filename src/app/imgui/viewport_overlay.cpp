@@ -378,9 +378,7 @@ static void draw_view_config_popup(AppState& app, ViewportInstance* active_vp) {
         ImGui::Separator();
         ImGui::Checkbox("Sync Zoom", &app.sync_zoom);
         ImGui::Checkbox("Sync Pan", &app.sync_pan);
-        if (ImGui::IsPopupOpen("ViewportCfgPopup", ImGuiPopupFlags_AnyPopupId)) {
-            ImGui::EndPopup();
-        }
+        ImGui::EndPopup();
     }
 }
 

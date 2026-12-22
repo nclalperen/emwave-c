@@ -63,7 +63,7 @@ void draw_toolbar_icon(ImDrawList* dl, ImVec2 pos, ImVec2 size, ToolbarIcon icon
                             col, thick);
             dl->AddRect(ImVec2(pos.x + w * 0.28f, pos.y + h * 0.5f),
                         ImVec2(pos.x + w * 0.72f, pos.y + h * 0.85f),
-                        col, 1.5f, 1.5f, thick);
+                        col, 1.5f, 0, thick);
             dl->AddLine(ImVec2(cx, pos.y + h * 0.5f), ImVec2(cx, pos.y + h * 0.85f), col, thick);
         } break;
         case ICON_LAYOUT: {
