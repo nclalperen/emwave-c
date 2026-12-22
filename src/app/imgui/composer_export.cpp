@@ -29,6 +29,10 @@ static const std::string& ffmpeg_command();
 static std::string join_args(const std::vector<std::string>& args);
 static void log_ffmpeg_attempt(const char* cmd, int rc);
 
+/* The last page export that failed in this frame. process_composer_requests() shows it at the end of
+ * the frame, since a button that exports several pages writes "Exported" when it is done. */
+static std::string s_failed_export;
+
 static bool export_composer_page_stub(AppState* app, SDL_Renderer* renderer, int page_idx) {
     if (!app || !renderer) return false;
     ensure_composer_initialized(app);
@@ -101,7 +105,10 @@ bool export_composer_page(AppState* app,
     bool any_field = false;
     bool any_field_blitted = false;
     SDL_Surface* out = render_composer_page_surface(app, render, sim, scope, page_idx, &any_field, &any_field_blitted);
-    if (!out) return false;
+    if (!out) {
+        s_failed_export = "Export failed (page " + std::to_string(page_idx + 1) + ")";
+        return false;
+    }
     const ComposerPage& page = app->composer_pages[page_idx];
 
 #ifdef _WIN32
@@ -162,15 +169,16 @@ bool export_composer_page(AppState* app,
                     SDL_FreeSurface(conv);
                 }
 #ifdef _WIN32
-                _pclose(pipe);
+                int rc = _pclose(pipe);
 #else
-                pclose(pipe);
+                int rc = pclose(pipe);
 #endif
+                saved = saved && rc == 0;
             }
             log_ffmpeg_attempt(cmdline.c_str(), saved ? 0 : -1);
         }
         if (!saved) {
-            saved = save_surface_png(out_path, out);
+            saved = save_surface_png(std::string(out_path), out);
         }
     } else if (page.output_format == 2 || page.output_format == 3) {
         // MP4 or GIF via ffmpeg; if ffmpeg missing/fails, fall back to PNG
@@ -246,7 +254,7 @@ bool export_composer_page(AppState* app,
         if (!saved) {
             // fallback to PNG
             std::snprintf(out_path, sizeof(out_path), "recordings/%s.png", base);
-            saved = save_surface_png(out_path, out);
+            saved = save_surface_png(std::string(out_path), out);
             if (ffmpeg_ok) {
                 ui_log_add(app, "FFmpeg export failed, saved PNG instead: %s", out_path);
             } else {
@@ -267,6 +275,7 @@ bool export_composer_page(AppState* app,
         std::snprintf(app->composer_last_export_path, sizeof(app->composer_last_export_path), "%s", p.parent_path().string().c_str());
     } else {
         std::snprintf(app->composer_status, sizeof(app->composer_status), "Export failed: %s", out_path);
+        s_failed_export = app->composer_status;
         ui_log_add(app, "Composer export failed: %s", out_path);
     }
     return true;
@@ -630,5 +639,9 @@ void process_composer_requests(UiSession& ui) {
                       "Exported all pages (%zu)",
                       app.composer_pages.size());
         app.composer_request_export_all = false;
+    }
+    if (!s_failed_export.empty()) {
+        std::snprintf(app.composer_status, sizeof(app.composer_status), "%s", s_failed_export.c_str());
+        s_failed_export.clear();
     }
 }

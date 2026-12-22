@@ -10,6 +10,8 @@
 #include <cstdint>
 #include <cstdio>
 #include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <string>
 #include <vector>
 
@@ -22,12 +24,12 @@ static bool fail(const char* what) {
 }
 
 static bool expect_picture(const std::string& file, int w, int h, const std::vector<uint8_t>& rgba) {
-    FILE* f = std::fopen((g_dir + "/" + file + ".raw").c_str(), "wb");
+    std::ofstream f(std::filesystem::u8path(g_dir + "/" + file + ".raw"), std::ios::binary);
+    f.write((const char*)rgba.data(), (std::streamsize)rgba.size());
+    f.close();
     if (!f) return fail("writing the expected pixels");
-    size_t n = std::fwrite(rgba.data(), 1, rgba.size(), f);
-    std::fclose(f);
     std::fprintf(g_list, "%s %d %d\n", file.c_str(), w, h);
-    return n == rgba.size();
+    return true;
 }
 
 /* Pixels without any pattern that a wrong offset could hide behind. */
@@ -123,6 +125,42 @@ static bool test_snapshots(SDL_Renderer* renderer) {
     return expect_picture("screenshot.bmp", kFrameW, kFrameH, frame_pixels(kFrameW, kFrameH));
 }
 
+/* Letters outside ASCII, and one that no Western or Turkish code page has. */
+static bool test_file_names() {
+    const std::string names[] = {u8"\u00f6\u00e7\u0131\u015f.png", u8"\u6ce2.png"};
+    const std::vector<uint8_t> rgba = noise(4 * 4 * 4);
+    for (const std::string& name : names) {
+        SDL_Surface* surf = SDL_CreateRGBSurfaceWithFormat(0, 4, 4, 32, SDL_PIXELFORMAT_RGBA32);
+        if (!surf) return fail("creating a surface");
+        std::copy(rgba.begin(), rgba.end(), (uint8_t*)surf->pixels);
+        const std::filesystem::path file = std::filesystem::u8path(g_dir + "/" + name);
+        std::error_code ec;
+        std::filesystem::remove(file, ec);
+        bool ok = save_surface_png(g_dir + "/" + name, surf) && std::filesystem::exists(file);
+        SDL_FreeSurface(surf);
+        if (!ok) return fail("saving under a name with other letters");
+        if (!expect_picture(name, 4, 4, rgba)) return false;
+    }
+    return true;
+}
+
+/* Snapshots taken within one second must all be kept. */
+static bool test_quick_snapshots() {
+    namespace fs = std::filesystem;
+    const fs::path start = fs::current_path();
+    const fs::path folder = fs::path(g_dir) / "quick";
+    fs::remove_all(folder);
+    fs::create_directories(folder);
+    fs::current_path(folder);
+    SDL_Surface* surf = SDL_CreateRGBSurfaceWithFormat(0, 4, 4, 32, SDL_PIXELFORMAT_RGBA32);
+    bool ok = surf != nullptr;
+    for (int i = 0; ok && i < 3; ++i) ok = save_surface_png(make_snapshot_path("viewport"), surf);
+    SDL_FreeSurface(surf);
+    ok = ok && std::distance(fs::directory_iterator("recordings"), fs::directory_iterator()) == 3;
+    fs::current_path(start);
+    return ok || fail("keeping three quick snapshots");
+}
+
 /* A file named "recordings" where the folder should be must not end the app. */
 static bool test_blocked_folder() {
     namespace fs = std::filesystem;
@@ -150,7 +188,8 @@ int main(int argc, char** argv) {
     bool ok = renderer || fail("creating a renderer");
     if (ok) {
         draw_frame(renderer);
-        ok = test_large_png() && test_padded_rows() && test_snapshots(renderer) && test_blocked_folder();
+        ok = test_large_png() && test_padded_rows() && test_snapshots(renderer) && test_file_names() &&
+             test_quick_snapshots() && test_blocked_folder();
     }
     if (renderer) SDL_DestroyRenderer(renderer);
     SDL_FreeSurface(frame);

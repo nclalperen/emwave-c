@@ -8,6 +8,11 @@
 #include <cstdlib>
 #include <cstring>
 
+#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#endif
+
 #define STBIW_MALLOC(sz)           malloc(sz)
 #define STBIW_FREE(p)              free(p)
 #define STBIW_MEMMOVE(a,b,sz)      memmove(a,b,sz)
@@ -132,11 +137,23 @@ static void _stbiw_write_chunk(FILE* f, const char* tag, unsigned char* data, in
     }
 }
 
+static FILE* open_for_writing(const char* filename) {
+#ifdef _WIN32
+    // fopen() would read the name in the Windows code page
+    wchar_t wide[1024];
+    if (MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, filename, -1, wide, 1024) > 0) {
+        return _wfopen(wide, L"wb");
+    }
+    // Not UTF-8: a name from the command line comes in the code page
+#endif
+    return fopen(filename, "wb");
+}
+
 int stbi_write_png(const char* filename, int w, int h, int comp, const void* data, int stride_bytes) {
     if (!filename || !data || w <= 0 || h <= 0) return 0;
     if (comp != 3 && comp != 4) return 0;
     if (w > (INT_MAX / h - 1) / comp) return 0; // too large for the int sizes below
-    FILE* f = fopen(filename, "wb");
+    FILE* f = open_for_writing(filename);
     if (!f) return 0;
 
     static const unsigned char sig[8] = {137,80,78,71,13,10,26,10};

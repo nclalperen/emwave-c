@@ -6,6 +6,7 @@
 #include <cstring>
 #include <ctime>
 #include <filesystem>
+#include <string>
 #include <system_error>
 
 static SDL_Surface* capture_screen_surface(SDL_Renderer* renderer, int* out_w, int* out_h) {
@@ -39,11 +40,11 @@ SDL_Surface* capture_frame(SDL_Renderer* renderer, const SDL_Rect& area) {
     return surface;
 }
 
-bool save_surface_png(const std::filesystem::path& path, SDL_Surface* surf) {
+bool save_surface_png(const std::string& path, SDL_Surface* surf) {
     if (!surf) return false;
     SDL_Surface* conv = SDL_ConvertSurfaceFormat(surf, SDL_PIXELFORMAT_RGBA32, 0);
     if (!conv) return false;
-    int ok = stbi_write_png(path.string().c_str(),
+    int ok = stbi_write_png(path.c_str(),
                             conv->w,
                             conv->h,
                             4,
@@ -51,6 +52,10 @@ bool save_surface_png(const std::filesystem::path& path, SDL_Surface* surf) {
                             conv->pitch);
     SDL_FreeSurface(conv);
     return ok == 1;
+}
+
+bool save_surface_png(const std::filesystem::path& path, SDL_Surface* surf) {
+    return save_surface_png(path.u8string(), surf);
 }
 
 std::filesystem::path make_snapshot_path(const char* prefix) {
@@ -61,7 +66,7 @@ std::filesystem::path make_snapshot_path(const char* prefix) {
     char fname[128];
     std::snprintf(fname,
                   sizeof(fname),
-                  "%s_%04d%02d%02d_%02d%02d%02d.png",
+                  "%s_%04d%02d%02d_%02d%02d%02d",
                   prefix,
                   tm_info->tm_year + 1900,
                   tm_info->tm_mon + 1,
@@ -69,5 +74,10 @@ std::filesystem::path make_snapshot_path(const char* prefix) {
                   tm_info->tm_hour,
                   tm_info->tm_min,
                   tm_info->tm_sec);
-    return std::filesystem::path("recordings") / fname;
+    const std::filesystem::path folder = "recordings";
+    std::filesystem::path path = folder / (std::string(fname) + ".png");
+    for (int n = 2; std::filesystem::exists(path, ec); ++n) {
+        path = folder / (std::string(fname) + "_" + std::to_string(n) + ".png");
+    }
+    return path;
 }
