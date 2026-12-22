@@ -1,6 +1,6 @@
 # emwave-c
 
-**A real-time 2D FDTD electromagnetic wave simulator, written from scratch in C.**
+**A real-time 2D FDTD electromagnetic wave simulator in C.**
 
 [![CI](https://github.com/nclalperen/emwave-c/actions/workflows/ci.yml/badge.svg)](https://github.com/nclalperen/emwave-c/actions/workflows/ci.yml)
 ![Language](https://img.shields.io/badge/language-C11-blue)
@@ -19,7 +19,8 @@ scenes headlessly from the command line to script S-parameter sweeps.
 
 **Solver**
 - 2D TMz FDTD core on a Yee grid, plain C11 with no external math libraries
-- CPML and Mur absorbing boundaries (< −60 dB reflection with the CPML presets)
+- CPML and Mur absorbing boundaries; the CPML presets reflect less than −60 dB in
+  the test scenes of [`tests/physics/test_boundary.c`](tests/physics/test_boundary.c)
 - OpenMP-parallelized field updates when available; single-threaded fallback
 - Materials: dielectrics (εr, σ), PEC, and PMC regions, plus an 11-preset
   material library (copper, FR4, …)
