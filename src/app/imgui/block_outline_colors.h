@@ -3,7 +3,7 @@
 #ifndef EMWAVE_IMGUI_BLOCK_OUTLINE_COLORS_H
 #define EMWAVE_IMGUI_BLOCK_OUTLINE_COLORS_H
 
-#include <SDL.h>
+#include <SDL2/SDL.h>
 
 static const SDL_Color BLOCK_OUTLINE_SELECTED = {0, 255, 0, 255};
 static const SDL_Color BLOCK_OUTLINE_MATERIAL_SELECTED = {255, 0, 255, 255};
