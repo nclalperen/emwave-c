@@ -207,7 +207,7 @@ int main(int argc, char** argv) {
         process_events(ui);
         ui.wizard.advanced = !ui.app.basic_mode;
         draw_frame(ui);
-        SDL_Delay(UI_DELAY_MS);
+        render_wait_for_next_frame(ui.render);
     }
 
     shutdown_session(ui);

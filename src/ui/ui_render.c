@@ -525,11 +525,50 @@ RenderContext* render_init(const char* title, int width, int height) {
 void render_free(RenderContext* ctx) {
     if (!ctx) return;
     if (ctx->font) TTF_CloseFont(ctx->font);
+    if (ctx->cells) SDL_DestroyTexture(ctx->cells);
     if (ctx->renderer) SDL_DestroyRenderer(ctx->renderer);
     if (ctx->window) SDL_DestroyWindow(ctx->window);
     free(ctx);
     TTF_Quit();
     SDL_Quit();
+}
+
+void render_wait_for_next_frame(RenderContext* ctx) {
+    if (!ctx) return;
+    Uint64 per_second = SDL_GetPerformanceFrequency();
+    Uint64 frame = per_second * UI_FRAME_MS / 1000;
+    Uint64 now = SDL_GetPerformanceCounter();
+    ctx->frame_due += frame;
+    if (now > ctx->frame_due + frame) {
+        /* Too late to catch up, or the first frame: count from now. */
+        ctx->frame_due = now;
+    } else if (now < ctx->frame_due) {
+        SDL_Delay((Uint32)((ctx->frame_due - now) * 1000 / per_second));
+    }
+}
+
+Uint32* render_cells_begin(RenderContext* ctx, int nx, int ny, int* row) {
+    if (!ctx->cells || ctx->cells_w != nx || ctx->cells_h != ny) {
+        if (ctx->cells) SDL_DestroyTexture(ctx->cells);
+        ctx->cells = SDL_CreateTexture(ctx->renderer, SDL_PIXELFORMAT_ARGB8888,
+                                       SDL_TEXTUREACCESS_STREAMING, nx, ny);
+        if (!ctx->cells) return NULL;
+        SDL_SetTextureScaleMode(ctx->cells, SDL_ScaleModeNearest);
+        ctx->cells_w = nx;
+        ctx->cells_h = ny;
+    }
+    void* pixels = NULL;
+    int row_bytes = 0;
+    if (SDL_LockTexture(ctx->cells, NULL, &pixels, &row_bytes) != 0) return NULL;
+    *row = row_bytes / (int)sizeof(Uint32);
+    return (Uint32*)pixels;
+}
+
+void render_cells_end(RenderContext* ctx, int x, int y, SDL_BlendMode blend) {
+    SDL_UnlockTexture(ctx->cells);
+    SDL_SetTextureBlendMode(ctx->cells, blend);
+    SDL_Rect dst = {x, y, ctx->cells_w * ctx->scale, ctx->cells_h * ctx->scale};
+    SDL_RenderCopy(ctx->renderer, ctx->cells, NULL, &dst);
 }
 
 SDL_Texture* render_text(RenderContext* ctx, const char* text, SDL_Color color, int* w, int* h) {
@@ -562,9 +601,8 @@ SDL_Texture* render_text_wrapped(RenderContext* ctx, const char* text, SDL_Color
 static double draw_grid(RenderContext* ctx, const SimulationState* state,
                         ColorMapMode mode, double vmax) {
     if (!ctx || !state) return 0.0;
-    SDL_Rect pixel = {0, 0, ctx->scale, ctx->scale};
-    int offset_x = (int)lround(ctx->offset_x);
-    int offset_y = (int)lround(ctx->offset_y);
+    int row = 0;
+    Uint32* cells = render_cells_begin(ctx, state->nx, state->ny, &row);
     double field_max = 0.0;
 
     for (int i = 0; i < state->nx; ++i) {
@@ -587,13 +625,14 @@ static double draw_grid(RenderContext* ctx, const SimulationState* state,
             } else if (state->tag_grid[i][j] == 2) {
                 c = (SDL_Color){120, 180, 200, 255};
             }
-            SDL_SetRenderDrawColor(ctx->renderer, c.r, c.g, c.b, c.a);
-            pixel.x = i * ctx->scale + offset_x;
-            pixel.y = j * ctx->scale + offset_y;
-            SDL_RenderFillRect(ctx->renderer, &pixel);
+            if (cells) cells[j * row + i] = render_cell_pixel(c);
         }
     }
 
+    if (cells) {
+        render_cells_end(ctx, (int)lround(ctx->offset_x), (int)lround(ctx->offset_y),
+                         SDL_BLENDMODE_NONE);
+    }
     return field_max;
 }
 
@@ -700,10 +739,9 @@ double render_field_channel_heatmap(RenderContext* ctx,
         if (vmax <= 0.0) vmax = 1.0;
     }
 
-    SDL_Rect pixel = {0, 0, ctx->scale, ctx->scale};
+    int row = 0;
+    Uint32* cells = render_cells_begin(ctx, state->nx, state->ny, &row);
     double field_max = 0.0;
-    double offset_x = ctx->offset_x;
-    double offset_y = ctx->offset_y;
     for (int i = 0; i < state->nx; ++i) {
         for (int j = 0; j < state->ny; ++j) {
             double val = 0.0;
@@ -734,11 +772,13 @@ double render_field_channel_heatmap(RenderContext* ctx,
             } else if (state->tag_grid[i][j] == 2) {
                 c = (SDL_Color){120, 180, 200, 255};
             }
-            SDL_SetRenderDrawColor(ctx->renderer, c.r, c.g, c.b, c.a);
-            pixel.x = i * ctx->scale + offset_x;
-            pixel.y = j * ctx->scale + offset_y;
-            SDL_RenderFillRect(ctx->renderer, &pixel);
+            if (cells) cells[j * row + i] = render_cell_pixel(c);
         }
+    }
+    if (cells) {
+        /* Rounded down, unlike the lines and markers on top, which go to the nearest pixel. */
+        render_cells_end(ctx, (int)floor(ctx->offset_x), (int)floor(ctx->offset_y),
+                         SDL_BLENDMODE_NONE);
     }
     return field_max;
 }

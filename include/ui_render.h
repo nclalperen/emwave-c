@@ -32,6 +32,11 @@ typedef struct {
     int timeline_height;
     int left_panel_width;
     int right_panel_width;
+    /* The picture of the grid, one pixel per cell. See render_cells_begin(). */
+    SDL_Texture* cells;
+    int cells_w;
+    int cells_h;
+    Uint64 frame_due;  /* see render_wait_for_next_frame() */
 } RenderContext;
 
 /* Initialization */
@@ -55,6 +60,21 @@ typedef enum {
     FIELD_CH_EY = 9,
     FIELD_CH_HZ = 10
 } FieldChannel;
+
+/* Waits until UI_FRAME_MS after the last frame was due. Only what is left of that time, so
+   the frames come evenly however long the work took. */
+void render_wait_for_next_frame(RenderContext* ctx);
+
+/* Draws nx by ny cells as one image. Fill the pixel of cell (i, j) at [j * row + i] with
+   render_cell_pixel(), every one of them, then call render_cells_end(), which puts the
+   corner of cell (0, 0) at (x, y) and makes each cell ctx->scale pixels wide.
+   render_cells_begin() returns NULL if there is no image; then don't call the end. */
+Uint32* render_cells_begin(RenderContext* ctx, int nx, int ny, int* row);
+void render_cells_end(RenderContext* ctx, int x, int y, SDL_BlendMode blend);
+
+static inline Uint32 render_cell_pixel(SDL_Color c) {
+    return ((Uint32)c.a << 24) | ((Uint32)c.r << 16) | ((Uint32)c.g << 8) | (Uint32)c.b;
+}
 
 /* Individual rendering components */
 double render_field_heatmap(RenderContext* ctx, const SimulationState* state,

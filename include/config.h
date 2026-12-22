@@ -61,7 +61,7 @@
 /* Rendering and visualization constants */
 #define HIST_STRIDE 1                  /* Histogram sampling stride */
 #define COLOR_HIST_BINS 256            /* Number of bins for color histogram */
-#define UI_DELAY_MS 8                  /* Frame delay in milliseconds */
+#define UI_FRAME_MS 16                 /* Time from one frame to the next, in milliseconds */
 
 /* Numerical safety constants */
 #define CFL_SAFETY_FACTOR 0.95         /* CFL timestep safety factor */
