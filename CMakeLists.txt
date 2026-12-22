@@ -169,6 +169,14 @@ if (EMWAVE_UI_AVAILABLE)
     target_compile_definitions(colormap_test PRIVATE SDL_MAIN_HANDLED)
     target_link_libraries(colormap_test PRIVATE emwave_core SDL2::SDL2 SDL2_ttf::SDL2_ttf)
     add_test(NAME colormap_test COMMAND colormap_test)
+
+    add_executable(field_size_test
+        src/ui/field_size_test.c
+        ${EMWAVE_UI_SOURCES}
+    )
+    target_compile_definitions(field_size_test PRIVATE SDL_MAIN_HANDLED)
+    target_link_libraries(field_size_test PRIVATE emwave_core SDL2::SDL2 SDL2_ttf::SDL2_ttf)
+    add_test(NAME field_size_test COMMAND field_size_test)
 endif()
 
 # Link OpenMP if available

@@ -607,6 +607,59 @@ double render_field_heatmap(RenderContext* ctx, const SimulationState* state,
     return draw_grid(ctx, state, mode, vmax);
 }
 
+/* Size of the field in one view at one cell. */
+static double field_channel_size_at(const SimulationState* state, FieldChannel channel,
+                                    int i, int j) {
+    double ez = state->Ez[i][j];
+    double hx = state->Hx[i][j];
+    double hy = state->Hy[i][j];
+    switch (channel) {
+        case FIELD_CH_EZ:
+        case FIELD_CH_EZ_ABS: return fabs(ez);
+        case FIELD_CH_HX: return fabs(hx);
+        case FIELD_CH_HY: return fabs(hy);
+        case FIELD_CH_H_MAG: return sqrt(hx * hx + hy * hy);
+        case FIELD_CH_SX: return fabs(ez * hy);
+        case FIELD_CH_SY: return fabs(ez * hx);
+        case FIELD_CH_S_MAG: return fabs(ez) * sqrt(hx * hx + hy * hy);
+        default: return 0.0;  /* Ex, Ey and Hz are not simulated */
+    }
+}
+
+double render_field_channel_size(const SimulationState* state, FieldChannel channel) {
+    enum { STRIDE = 2, BINS = 2000 };
+    const double share_below = 0.995;
+    const double min_part_of_largest = 1.0 / 20.0;
+    if (!state) return 0.0;
+
+    double largest = 0.0;
+    for (int i = 0; i < state->nx; i += STRIDE) {
+        for (int j = 0; j < state->ny; j += STRIDE) {
+            double a = field_channel_size_at(state, channel, i, j);
+            if (a > largest) largest = a;
+        }
+    }
+    if (largest <= 0.0 || !isfinite(largest)) return 0.0;
+
+    /* Counting into bins finds the level without sorting the cells. */
+    int count[BINS] = {0};
+    int cells = 0;
+    for (int i = 0; i < state->nx; i += STRIDE) {
+        for (int j = 0; j < state->ny; j += STRIDE) {
+            double part = field_channel_size_at(state, channel, i, j) / largest;
+            if (!(part <= 1.0)) continue;  /* not a number */
+            int bin = (int)(part * BINS);
+            count[bin < BINS ? bin : BINS - 1]++;
+            cells++;
+        }
+    }
+    int below = 0;
+    int bin = 0;
+    while (bin < BINS - 1 && below + count[bin] < share_below * cells) below += count[bin++];
+    double part = (double)(bin + 1) / BINS;
+    return largest * (part > min_part_of_largest ? part : min_part_of_largest);
+}
+
 double render_field_channel_heatmap(RenderContext* ctx,
                                     const SimulationState* state,
                                     FieldChannel channel,
