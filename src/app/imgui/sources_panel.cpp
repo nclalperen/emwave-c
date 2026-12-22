@@ -179,7 +179,7 @@ void delete_source_at(WizardState* wizard, SimulationState* sim, AppState* app, 
 /* Sources panel ----------------------------------------------------------- */
 void draw_sources_panel(SimulationState* sim, WizardState& wizard, AppState* app) {
     if (!sim || !app) return;
-    ImGui::SetNextItemOpen(false, ImGuiCond_Once);
+    ImGui::SetNextItemOpen(true, ImGuiCond_Once);
     if (!ImGui::CollapsingHeader("Sources")) return;
 
     ImGui::Indent();
@@ -376,9 +376,7 @@ void draw_sources_panel(SimulationState* sim, WizardState& wizard, AppState* app
             if (ImGui::Button("Cancel", ImVec2(120, 0))) {
                 ImGui::CloseCurrentPopup();
             }
-            if (ImGui::IsPopupOpen("delete_source_popup", ImGuiPopupFlags_AnyPopupId)) {
-                ImGui::EndPopup();
-            }
+            ImGui::EndPopup();
         }
         ImGui::Unindent();
     }
@@ -624,9 +622,7 @@ void draw_new_source_modal(UiSession& ui) {
 
         ImGui::PopStyleVar();
         ImGui::PopItemFlag();
-        if (ImGui::IsPopupOpen("New Source", ImGuiPopupFlags_AnyPopupId)) {
-            ImGui::EndPopup();
-        }
+        ImGui::EndPopup();
     }
     if ((!popup_open_flag || !new_source_popup_open) && app.new_source_modal_open) {
         app.new_source_modal_open = false;

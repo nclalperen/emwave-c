@@ -108,9 +108,7 @@ void draw_viewport_context_menu(UiSession& ui, ViewportInstance* active_vp, int 
             std::snprintf(buf, sizeof(buf), "(%d, %d)", cx, cy);
             SDL_SetClipboardText(buf);
         }
-        if (ImGui::IsPopupOpen("ViewportContextMenu", ImGuiPopupFlags_AnyPopupId)) {
-            ImGui::EndPopup();
-        }
+        ImGui::EndPopup();
     } else {
         app.show_context_menu = false;
     }

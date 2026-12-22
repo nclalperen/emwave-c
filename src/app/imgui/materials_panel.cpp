@@ -265,7 +265,7 @@ void draw_material_legend(AppState* app,
     if (!app || !wizard || !bootstrap) return;
     if (!app->show_material_legend) return;
 
-    ImGui::SetNextItemOpen(false, ImGuiCond_Once);
+    ImGui::SetNextItemOpen(true, ImGuiCond_Once);
     if (!ImGui::CollapsingHeader("Material Legend")) return;
 
     ImGui::TextUnformatted("Materials in Scene:");
@@ -456,7 +456,7 @@ void draw_blocks_panel(WizardState& wizard,
                        SimulationBootstrap* bootstrap,
                        SimulationState* sim,
                        AppState* app) {
-    ImGui::SetNextItemOpen(false, ImGuiCond_Once);
+    ImGui::SetNextItemOpen(true, ImGuiCond_Once);
     if (!ImGui::CollapsingHeader("Materials / Blocks")) return;
 
     ImGui::Indent();
@@ -521,9 +521,7 @@ void draw_blocks_panel(WizardState& wizard,
                 ImGui::CloseCurrentPopup();
             }
         }
-        if (ImGui::IsPopupOpen("AddBlockMaterialPopup", ImGuiPopupFlags_AnyPopupId)) {
-            ImGui::EndPopup();
-        }
+        ImGui::EndPopup();
     }
     ImGui::Separator();
 
@@ -741,9 +739,7 @@ void draw_new_block_modal(UiSession& ui) {
             app.new_block_modal_open = false;
             ImGui::CloseCurrentPopup();
         }
-        if (ImGui::IsPopupOpen("New Block", ImGuiPopupFlags_AnyPopupId)) {
-            ImGui::EndPopup();
-        }
+        ImGui::EndPopup();
     }
     if ((!block_popup_flag || !new_block_popup_open) && app.new_block_modal_open) {
         app.new_block_modal_open = false;

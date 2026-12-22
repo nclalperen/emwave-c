@@ -35,7 +35,13 @@
 #include "imgui/viewport.h"
 #include "imgui/viewport_overlay.h"
 
+/* Next to the program first, so that the working folder does not matter. */
 static std::string find_font_path() {
+    if (char* base = SDL_GetBasePath()) {
+        std::string bundled = std::string(base) + "assets/fonts/DejaVuSans.ttf";
+        SDL_free(base);
+        if (std::filesystem::exists(std::filesystem::u8path(bundled))) return bundled;
+    }
     const char* candidates[] = {
         "third_party/fonts/DejaVuSans.ttf",
         "../third_party/fonts/DejaVuSans.ttf",

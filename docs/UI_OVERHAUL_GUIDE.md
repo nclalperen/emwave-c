@@ -169,7 +169,7 @@ Visualize a high-end instrumentation stack for emwave-c featuring dual probes, w
 
 ### Work Item 4 – Control Console & Scene Browser
 ```
-Design a right-side control console that surfaces configuration JSONs from /configs, scene presets (waveguide, cpw_filter, cavities), and runtime overrides (nx, ny, tmax). Include expandable accordions for source settings (CW, Gaussian, Ricker), frequency sliders with numeric entry, and boundary/material toggles. Provide a mini preview thumbnail per scene, drag-and-drop ordering, and a “batch/headless” switch. The console should feel like a mission panel with glowing outlines, magnetic snapping, and accessible keyboard shortcuts displayed inline.
+Design a right-side control console that surfaces configuration JSONs from /configs, scene presets (waveguide, iris_filter, cavities), and runtime overrides (nx, ny, tmax). Include expandable accordions for source settings (CW, Gaussian, Ricker), frequency sliders with numeric entry, and boundary/material toggles. Provide a mini preview thumbnail per scene, drag-and-drop ordering, and a “batch/headless” switch. The console should feel like a mission panel with glowing outlines, magnetic snapping, and accessible keyboard shortcuts displayed inline.
 ```
 
 ### Work Item 5 – Onboarding, Status & Help Overlay

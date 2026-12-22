@@ -9,7 +9,7 @@
 
 /* Scene overview panel ---------------------------------------------------- */
 void draw_scene_panel(const SimulationState* sim, const WizardState& wizard) {
-    ImGui::SetNextItemOpen(false, ImGuiCond_Once);
+    ImGui::SetNextItemOpen(true, ImGuiCond_Once);
     if (!ImGui::CollapsingHeader("Scene")) return;
 
     ImGui::Indent();
@@ -39,7 +39,7 @@ void draw_scene_panel(const SimulationState* sim, const WizardState& wizard) {
 
 void draw_grid_panel(WizardState* wizard, AppState* app) {
     if (!wizard) return;
-    ImGui::SetNextItemOpen(false, ImGuiCond_Once);
+    ImGui::SetNextItemOpen(true, ImGuiCond_Once);
     if (!ImGui::CollapsingHeader("Grid & Domain")) return;
 
     ImGui::Indent();
@@ -90,7 +90,7 @@ void draw_grid_panel(WizardState* wizard, AppState* app) {
 
 void draw_run_settings_panel(WizardState* wizard, AppState* app) {
     if (!wizard) return;
-    ImGui::SetNextItemOpen(false, ImGuiCond_Once);
+    ImGui::SetNextItemOpen(true, ImGuiCond_Once);
     if (!ImGui::CollapsingHeader("Run Settings")) return;
 
     ImGui::Indent();
@@ -112,7 +112,7 @@ void draw_run_settings_panel(WizardState* wizard, AppState* app) {
         if (wizard->cfg.sweep_stop_hz < wizard->cfg.sweep_start_hz) {
             wizard->cfg.sweep_stop_hz = wizard->cfg.sweep_start_hz;
         }
-        ImGui::InputInt("Steps / point", &wizard->cfg.sweep_steps_per_point);
+        ImGui::InputInt("Step limit (sweep)", &wizard->cfg.sweep_steps_per_point);
         if (wizard->cfg.sweep_steps_per_point < 1) wizard->cfg.sweep_steps_per_point = 1;
     }
 
@@ -148,7 +148,7 @@ void draw_run_settings_panel(WizardState* wizard, AppState* app) {
 
 /* Probes panel ------------------------------------------------------------ */
 void draw_probes_panel(const SimulationState* sim) {
-    ImGui::SetNextItemOpen(false, ImGuiCond_Once);
+    ImGui::SetNextItemOpen(true, ImGuiCond_Once);
     if (!ImGui::CollapsingHeader("Probes")) return;
 
     ImGui::Indent();
@@ -189,7 +189,7 @@ void draw_log_panel(AppState* app) {
 void draw_run_controls_panel(UiSession& ui) {
     AppState& app = ui.app;
     SimulationState* sim = ui.sim;
-    ImGui::SetNextItemOpen(false, ImGuiCond_Once);
+    ImGui::SetNextItemOpen(true, ImGuiCond_Once);
     if (!ImGui::CollapsingHeader("Simulation Controls")) return;
     float right_w = ImGui::GetContentRegionAvail().x;
     ImVec2 button_size(ImMax(0.0f, right_w * 0.45f), 0.0f);

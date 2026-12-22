@@ -33,7 +33,7 @@ typedef struct ScenePresetDesc {
 
 static const ScenePresetDesc UI_SCENE_PRESETS[] = {
     {1, "waveguide", "configs/waveguide.json"},
-    {2, "cpw_filter", "configs/cpw_filter.json"}
+    {2, "iris_filter", "configs/iris_filter.json"}
 };
 
 static int path_is_absolute(const char* path) {

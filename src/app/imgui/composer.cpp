@@ -916,8 +916,6 @@ void draw_print_composer_contents(AppState* app, SDL_Renderer* renderer, Simulat
     } else {
         ImGui::TextUnformatted("Select an item to edit properties.");
     }
-
-    ImGui::End();
 }
 
 static void clear_composer_preview(AppState* app) {

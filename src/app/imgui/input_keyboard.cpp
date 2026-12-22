@@ -137,7 +137,7 @@ static bool handle_global_shortcut(UiSession& ui, SDL_Keycode key) {
             return true;
 
         case SDLK_F6:
-            load_preset(ui, "cpw_filter.json");
+            load_preset(ui, "iris_filter.json");
             return true;
 
         default:

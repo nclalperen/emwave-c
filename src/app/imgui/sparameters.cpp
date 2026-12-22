@@ -40,6 +40,8 @@ static void clear_sparameter_data(AppState* app) {
     app->sparam_data_loaded = false;
 }
 
+/* Finds the -3 dB band around the peak. An edge stays 0 when S21 is still within
+   3 dB of the peak at that end of the data: the sweep did not reach it. */
 static void analyze_sparameter_bandwidth(AppState* app) {
     if (!app || app->sparam_freq_hz.empty()) return;
     app->sparam_peak_db = -1e9;
@@ -62,6 +64,8 @@ static void analyze_sparameter_bandwidth(AppState* app) {
             app->sparam_f_high_hz = app->sparam_freq_hz[i];
         }
     }
+    if (app->sparam_s21_db.front() >= threshold) app->sparam_f_low_hz = 0.0;
+    if (app->sparam_s21_db.back() >= threshold) app->sparam_f_high_hz = 0.0;
     if (app->sparam_f_high_hz > app->sparam_f_low_hz && app->sparam_f_low_hz > 0.0) {
         app->sparam_f_center_hz = 0.5 * (app->sparam_f_high_hz + app->sparam_f_low_hz);
         app->sparam_bandwidth_hz = app->sparam_f_high_hz - app->sparam_f_low_hz;
@@ -356,6 +360,14 @@ void draw_smith_chart(AppState* app) {
     ImGui::End();
 }
 
+static void band_edge_text(double freq_hz) {
+    if (freq_hz > 0.0) {
+        ImGui::Text("%.3f GHz", freq_hz * 1e-9);
+    } else {
+        ImGui::TextDisabled("not reached in this sweep");
+    }
+}
+
 void draw_sparameter_window(AppState* app) {
     if (!app || !app->sparam_window_open) return;
 
@@ -413,7 +425,7 @@ void draw_sparameter_window(AppState* app) {
             ImPlot::PlotLine("f_low", xs, ys, 2);
             ImPlot::PopStyleColor();
         }
-        if (app->sparam_f_high_hz > app->sparam_f_low_hz) {
+        if (app->sparam_f_high_hz > 0.0) {
             double high = app->sparam_f_high_hz * 1e-9;
             double xs[2] = {high, high};
             double ys[2] = {limits.Y.Min, limits.Y.Max};
@@ -463,7 +475,11 @@ void draw_sparameter_window(AppState* app) {
     ImGui::NextColumn();
 
     ImGui::Text("Center Freq:"); ImGui::NextColumn();
-    ImGui::Text("%.3f GHz", app->sparam_f_center_hz * 1e-9);
+    if (app->sparam_f_center_hz > 0.0) {
+        ImGui::Text("%.3f GHz", app->sparam_f_center_hz * 1e-9);
+    } else {
+        ImGui::TextDisabled("N/A");
+    }
     ImGui::NextColumn();
 
     ImGui::Text("Bandwidth:"); ImGui::NextColumn();
@@ -477,11 +493,11 @@ void draw_sparameter_window(AppState* app) {
     ImGui::NextColumn();
 
     ImGui::Text("f_low:"); ImGui::NextColumn();
-    ImGui::Text("%.3f GHz", app->sparam_f_low_hz * 1e-9);
+    band_edge_text(app->sparam_f_low_hz);
     ImGui::NextColumn();
 
     ImGui::Text("f_high:"); ImGui::NextColumn();
-    ImGui::Text("%.3f GHz", app->sparam_f_high_hz * 1e-9);
+    band_edge_text(app->sparam_f_high_hz);
     ImGui::Columns(1);
 
     ImGui::End();
