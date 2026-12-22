@@ -829,7 +829,8 @@ void render_info_panel(RenderContext* ctx, const SimulationState* state, const U
     const ThemeColors* theme = theme_colors();
     SDL_Color accent = theme_palette()->primary;
     const char* labels[] = {"freq", "steps", "dx", "dt", "fps", "grid", "probe", "scene"};
-    char values[8][64];
+    enum { ROW_COUNT = sizeof(labels) / sizeof(labels[0]) };
+    char values[ROW_COUNT][64];
     snprintf(values[0], sizeof(values[0]), "%.3f GHz", state->freq * 1e-9);
     snprintf(values[1], sizeof(values[1]), "%d", ui->steps_per_frame);
     snprintf(values[2], sizeof(values[2]), "%.3f mm", state->dx * 1e3);
@@ -853,10 +854,10 @@ void render_info_panel(RenderContext* ctx, const SimulationState* state, const U
         int h;
     } TextSprite;
 
-    TextSprite label_tex[8] = {0};
-    TextSprite value_tex[8] = {0};
+    TextSprite label_tex[ROW_COUNT] = {0};
+    TextSprite value_tex[ROW_COUNT] = {0};
     int max_label_w = 0;
-    for (int i = 0; i < 8; ++i) {
+    for (int i = 0; i < ROW_COUNT; ++i) {
         label_tex[i].tex = render_text(ctx, labels[i], theme->info_label, &label_tex[i].w, &label_tex[i].h);
         if (label_tex[i].w > max_label_w) max_label_w = label_tex[i].w;
     }
@@ -865,7 +866,7 @@ void render_info_panel(RenderContext* ctx, const SimulationState* state, const U
     /* Long values go on in a second line instead of running under the colour bar. */
     int value_w = layout->colorbar.x - 8 - (base_x + max_label_w + 12);
     if (value_w < 90) value_w = 4096;  /* too narrow a panel to break them well */
-    for (int i = 0; i < 8; ++i) {
+    for (int i = 0; i < ROW_COUNT; ++i) {
         value_tex[i].tex = render_text_wrapped(ctx, values[i], accent, (unsigned int)value_w,
                                                &value_tex[i].w, &value_tex[i].h);
     }
@@ -874,7 +875,7 @@ void render_info_panel(RenderContext* ctx, const SimulationState* state, const U
     int cursor_y = base_y;
     const int line_gap = 6;
 
-    for (int i = 0; i < 8; ++i) {
+    for (int i = 0; i < ROW_COUNT; ++i) {
         int row_height = label_tex[i].h;
         if (value_tex[i].h > row_height) row_height = value_tex[i].h;
 
@@ -887,7 +888,7 @@ void render_info_panel(RenderContext* ctx, const SimulationState* state, const U
         cursor_y += row_height + line_gap;
     }
 
-    for (int i = 0; i < 5; ++i) {
+    for (int i = 0; i < ROW_COUNT; ++i) {
         if (label_tex[i].tex) SDL_DestroyTexture(label_tex[i].tex);
         if (value_tex[i].tex) SDL_DestroyTexture(value_tex[i].tex);
     }
