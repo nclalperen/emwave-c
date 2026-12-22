@@ -8,6 +8,7 @@
 #include "viewport_context_menu.h"
 
 #include "core/material_library.h"
+#include "imgui_internal.h"
 
 #include <algorithm>
 #include <cmath>
@@ -59,7 +60,8 @@ static void handle_region_pick(UiSession& ui, const ViewportInstance& vp, int vp
                           (float)iy / (float)sim->ny);
         };
 
-        if (!app.composer_pick_region_dragging && inside && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
+        if (!app.composer_pick_region_dragging && inside && ImGui::IsWindowHovered() &&
+            ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
             app.composer_pick_region_start_norm = to_norm(local_x, local_y);
             app.composer_pick_region_end_norm = app.composer_pick_region_start_norm;
             app.composer_pick_region_dragging = true;
@@ -571,10 +573,6 @@ static void draw_viewport_toolbar(UiSession& ui, ViewportInstance* active_vp, in
     }
     if (toolbar_pos.x < 0.0f) toolbar_pos.x = 0.0f;
     if (toolbar_pos.y < 0.0f) toolbar_pos.y = 0.0f;
-    app.toolbar_screen_min = ImVec2(app.viewport_pos.x + toolbar_pos.x,
-                                    app.viewport_pos.y + toolbar_pos.y);
-    app.toolbar_screen_size = ImVec2(toolbar_w, toolbar_h);
-    app.toolbar_valid = true;
     ImGui::SetCursorPos(toolbar_pos);
     ImVec4 toolbar_bg(0.08f, 0.08f, 0.10f, 0.9f * toolbar_alpha);
     ImGui::PushStyleColor(ImGuiCol_ChildBg, toolbar_bg);
@@ -761,26 +759,17 @@ static void draw_axes(UiSession& ui, const ViewportInstance* active_vp, int acti
 void draw_viewport_overlay(UiSession& ui) {
     AppState& app = ui.app;
     SimulationState* sim = ui.sim;
-    app.toolbar_valid = false;
-    // Hidden while any popup is open, except those about the field itself. The Cfg box and the
-    // right-click menu are drawn in here, so ImGui would close them if this were skipped.
-    const bool field_popup_open = app.annotation_popup_open || app.view_config_popup_open ||
-                                  app.context_menu_open;
-    const bool block_overlay_for_popup = ImGui::IsPopupOpen("New Source", ImGuiPopupFlags_AnyPopupId) &&
-                                         !field_popup_open;
-    if (!app.viewport_valid || !ui.viewport_texture || block_overlay_for_popup) return;
-    ImGui::SetNextWindowPos(app.viewport_pos);
-    ImGui::SetNextWindowSize(app.viewport_size);
-    ImGui::SetNextWindowViewport(ImGui::GetMainViewport()->ID);
-    ImGuiWindowFlags overlay_flags = ImGuiWindowFlags_NoTitleBar |
-                                     ImGuiWindowFlags_NoResize |
-                                     ImGuiWindowFlags_NoMove |
-                                     ImGuiWindowFlags_NoScrollbar |
-                                     ImGuiWindowFlags_NoSavedSettings |
-                                     ImGuiWindowFlags_NoDocking |
-                                     ImGuiWindowFlags_NoCollapse |
-                                     ImGuiWindowFlags_NoBackground;
-    if (ImGui::Begin("ViewportOverlayWindow", nullptr, overlay_flags)) {
+    app.field_window = nullptr;
+    if (!app.viewport_valid || !ui.viewport_texture) return;
+    // Part of the Viewport panel, so that what lies in front on screen is also what gets the mouse
+    ImGui::Begin("Viewport");
+    ImGui::SetCursorScreenPos(app.viewport_pos);
+    ImGuiWindowFlags field_flags = ImGuiWindowFlags_NoMove |  // a drag works on the field, not on the panel
+                                   ImGuiWindowFlags_NoScrollbar |
+                                   ImGuiWindowFlags_NoScrollWithMouse |
+                                   ImGuiWindowFlags_NoBackground;
+    if (ImGui::BeginChild("Field", app.viewport_size, ImGuiChildFlags_None, field_flags)) {
+        app.field_window = ImGui::GetCurrentWindow();
         ImGui::SetCursorPos(ImVec2(0, 0));
         ImGui::Image((ImTextureID)ui.viewport_texture, app.viewport_size);
 
@@ -810,5 +799,6 @@ void draw_viewport_overlay(UiSession& ui) {
         draw_ruler_overlay(ui, active_vp, active_scale, dl);
     }
     draw_viewport_context_menu(ui, active_vp, active_scale);
+    ImGui::EndChild();
     ImGui::End();
 }

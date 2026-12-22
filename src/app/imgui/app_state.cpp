@@ -62,9 +62,7 @@ void app_state_init(AppState& app) {
     app.viewport_pan_x = 0.0f;
     app.viewport_pan_y = 0.0f;
     app.viewport_panning = false;
-    app.toolbar_screen_min = ImVec2(0.0f, 0.0f);
-    app.toolbar_screen_size = ImVec2(0.0f, 0.0f);
-    app.toolbar_valid = false;
+    app.field_window = nullptr;
     app.pan_start_mouse = ImVec2(0.0f, 0.0f);
     app.pan_start_offset = ImVec2(0.0f, 0.0f);
     app.hud_zoom_value = kDefaultViewportZoom;
