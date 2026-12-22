@@ -1,7 +1,7 @@
 #include "viewport.h"
 
+#include "cell_material.h"
 #include "fdtd_core.h"
-#include "core/material_library.h"
 #include "ui_render.h"
 #include "imgui_internal.h"
 
@@ -238,99 +238,74 @@ static void render_grid_overlay(RenderContext* render, const SimulationState* si
     }
 }
 
-static SDL_Color material_color_from_epsilon(double eps) {
-    SDL_Color color{128, 128, 128, 255};
-    if (eps < 1.05) {
-        color = SDL_Color{200, 220, 255, 255};
-        return color;
-    }
-    if (eps > 100.0) {
-        color = SDL_Color{184, 115, 51, 255};
-        return color;
-    }
-    const Material* best = NULL;
-    double best_diff = 1e9;
-    int count = material_library_get_count();
-    for (int i = 0; i < count; ++i) {
-        const Material* mat = material_library_get_by_index(i);
-        if (!mat) continue;
-        if (mat->type == MAT_TYPE_PEC || mat->type == MAT_TYPE_PMC) continue;
-        double diff = std::fabs(mat->epsilon_r - eps);
-        if (diff < best_diff) {
-            best_diff = diff;
-            best = mat;
-        }
-    }
-    if (best && best_diff < 0.75) {
-        color = SDL_Color{best->color_r, best->color_g, best->color_b, 255};
-    }
-    return color;
-}
-
-/* Draws every cell in the colour of its material. */
+/* Draws every cell in the colour of its material, air with its own transparency. */
 static void render_materials(RenderContext* render,
                              const SimulationState* sim,
                              Uint8 alpha,
+                             Uint8 air_alpha,
                              SDL_BlendMode blend) {
     if (!render || !render->renderer || !sim) return;
     int row = 0;
     Uint32* cells = render_cells_begin(render, sim->nx, sim->ny, &row);
     if (!cells) return;
-    // Neighbours are mostly the same material, so look its colour up only when it changes
-    double last_eps = -1.0;
-    Uint32 pixel = 0;
     for (int i = 0; i < sim->nx; ++i) {
+        // Neighbours are mostly the same material, so look its colour up only when it changes
+        Uint32 pixel = 0;
         for (int j = 0; j < sim->ny; ++j) {
-            double eps = fdtd_epsilon_at(sim, i, j);
-            if (eps != last_eps) {
-                SDL_Color color = material_color_from_epsilon(eps);
-                color.a = alpha;
+            if (j == 0 || sim->tag_grid[i][j] != sim->tag_grid[i][j - 1] ||
+                sim->epsr[i][j] != sim->epsr[i][j - 1] ||
+                sim->sigma_map[i][j] != sim->sigma_map[i][j - 1]) {
+                SDL_Color color = cell_material_color(sim, i, j);
+                color.a = cell_is_air(sim, i, j) ? air_alpha : alpha;
                 pixel = render_cell_pixel(color);
-                last_eps = eps;
             }
             cells[j * row + i] = pixel;
         }
     }
+    // Rounded down like the field, so that the layer lies on its own cells
     render_cells_end(render,
-                     (int)std::lround(render->offset_x),
-                     (int)std::lround(render->offset_y),
+                     (int)std::floor(render->offset_x),
+                     (int)std::floor(render->offset_y),
                      blend);
 }
 
 static void render_material_distribution(RenderContext* render, const SimulationState* sim) {
-    render_materials(render, sim, 255, SDL_BLENDMODE_NONE);
+    render_materials(render, sim, 255, 255, SDL_BLENDMODE_NONE);
 }
 
+/* Air stays clear, so that the wave keeps its colours there. */
 static void render_material_overlay(RenderContext* render,
                                     const SimulationState* sim,
                                     float alpha) {
     if (alpha <= 0.0f) return;
-    render_materials(render, sim, (Uint8)(std::fmin(alpha, 1.0f) * 255.0f), SDL_BLENDMODE_BLEND);
+    render_materials(render, sim, (Uint8)(std::fmin(alpha, 1.0f) * 255.0f), 0, SDL_BLENDMODE_BLEND);
 }
 
+/* A white and a dark pixel side by side on every border between two materials, so that the line
+   shows on any colour. */
 void render_material_outlines(RenderContext* render,
                               const SimulationState* sim,
                               int scale) {
     if (!render || !render->renderer || !sim || scale <= 0) return;
-    int offset_x = (int)std::lround(render->offset_x);
-    int offset_y = (int)std::lround(render->offset_y);
-    SDL_SetRenderDrawColor(render->renderer, 255, 255, 255, 160);
-    for (int j = 0; j < sim->ny - 1; ++j) {
-        for (int i = 0; i < sim->nx - 1; ++i) {
-            double eps_here = fdtd_epsilon_at(sim, i, j);
-            double eps_right = fdtd_epsilon_at(sim, i + 1, j);
-            double eps_down = fdtd_epsilon_at(sim, i, j + 1);
-            if (std::fabs(eps_here - eps_right) > 0.1) {
-                int x = (i + 1) * scale + offset_x;
-                int y0 = j * scale + offset_y;
-                int y1 = (j + 1) * scale + offset_y;
-                SDL_RenderDrawLine(render->renderer, x, y0, x, y1);
-            }
-            if (std::fabs(eps_here - eps_down) > 0.1) {
-                int x0 = i * scale + offset_x;
-                int x1 = (i + 1) * scale + offset_x;
-                int y = (j + 1) * scale + offset_y;
-                SDL_RenderDrawLine(render->renderer, x0, y, x1, y);
+    int offset_x = (int)std::floor(render->offset_x);
+    int offset_y = (int)std::floor(render->offset_y);
+    for (int pass = 0; pass < 2; ++pass) {
+        // The dark line first: at a corner the white one stays whole
+        Uint8 c = pass ? 255 : 0;
+        int back = 1 - pass;
+        SDL_SetRenderDrawColor(render->renderer, c, c, c, 255);
+        for (int i = 0; i < sim->nx; ++i) {
+            for (int j = 0; j < sim->ny; ++j) {
+                int x = i * scale + offset_x;
+                int y = j * scale + offset_y;
+                if (i + 1 < sim->nx && !cells_match(sim, i, j, i + 1, j)) {
+                    SDL_Rect line = {x + scale - back, y, 1, scale};
+                    SDL_RenderFillRect(render->renderer, &line);
+                }
+                if (j + 1 < sim->ny && !cells_match(sim, i, j, i, j + 1)) {
+                    SDL_Rect line = {x, y + scale - back, scale, 1};
+                    SDL_RenderFillRect(render->renderer, &line);
+                }
             }
         }
     }
@@ -500,17 +475,13 @@ static void render_viewport_pane(UiSession& ui, ViewportInstance& vp) {
             break;
     }
 
-    if (app.show_material_outlines) {
-        SDL_SetRenderDrawBlendMode(render->renderer, SDL_BLENDMODE_BLEND);
-        render_material_outlines(render, sim, vp_scale);
-        SDL_SetRenderDrawBlendMode(render->renderer, SDL_BLENDMODE_NONE);
-    }
-
     if (vp.show_grid) {
         SDL_Color grid_col = {40, 40, 50, 255};
         int grid_step = compute_grid_step_from_scale(vp_scale);
         render_grid_overlay(render, sim, grid_col, grid_step);
     }
+    // After the grid, which would cut the lines into pieces
+    if (app.show_material_outlines) render_material_outlines(render, sim, vp_scale);
     if (vp.show_sources) {
         render_sources(render, sim->sources);
     }

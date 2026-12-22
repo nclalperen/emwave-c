@@ -177,6 +177,12 @@ if (EMWAVE_UI_AVAILABLE)
     target_compile_definitions(field_size_test PRIVATE SDL_MAIN_HANDLED)
     target_link_libraries(field_size_test PRIVATE emwave_core SDL2::SDL2 SDL2_ttf::SDL2_ttf)
     add_test(NAME field_size_test COMMAND field_size_test)
+
+    add_executable(cell_material_test src/ui/cell_material_test.c)
+    target_include_directories(cell_material_test PRIVATE ${EMWAVE_INCLUDE_DIRS})
+    target_compile_definitions(cell_material_test PRIVATE SDL_MAIN_HANDLED)
+    target_link_libraries(cell_material_test PRIVATE emwave_core SDL2::SDL2)
+    add_test(NAME cell_material_test COMMAND cell_material_test)
 endif()
 
 # Link OpenMP if available
