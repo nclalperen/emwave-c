@@ -30,30 +30,19 @@ SDL_Surface* capture_frame(SDL_Renderer* renderer,
     if (!renderer) return nullptr;
     int out_w = (int)std::lround(width * scale_factor);
     int out_h = (int)std::lround(height * scale_factor);
-    if (out_w < 2) out_w = 2;
-    if (out_h < 2) out_h = 2;
-    out_w = (out_w / 2) * 2;
-    out_h = (out_h / 2) * 2;
+    if (out_w < 1 || out_h < 1) return nullptr;
 
-    SDL_Surface* surface = SDL_CreateRGBSurface(0, out_w, out_h, 24,
-                                                0x00FF0000,
-                                                0x0000FF00,
-                                                0x000000FF,
-                                                0);
+    SDL_Surface* surface = SDL_CreateRGBSurfaceWithFormat(0, width, height, 24, SDL_PIXELFORMAT_RGB24);
     if (!surface) return nullptr;
 
     SDL_Rect src = {0, 0, width, height};
-    if (SDL_RenderReadPixels(renderer, &src, SDL_PIXELFORMAT_RGB24, surface->pixels, surface->pitch) != 0) {
+    if (SDL_RenderReadPixels(renderer, &src, surface->format->format, surface->pixels, surface->pitch) != 0) {
         SDL_FreeSurface(surface);
         return nullptr;
     }
 
     if (out_w != width || out_h != height) {
-        SDL_Surface* scaled = SDL_CreateRGBSurface(0, out_w, out_h, 24,
-                                                   0x00FF0000,
-                                                   0x0000FF00,
-                                                   0x000000FF,
-                                                   0);
+        SDL_Surface* scaled = SDL_CreateRGBSurfaceWithFormat(0, out_w, out_h, 24, SDL_PIXELFORMAT_RGB24);
         if (!scaled) {
             SDL_FreeSurface(surface);
             return nullptr;

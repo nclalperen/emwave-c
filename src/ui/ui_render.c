@@ -36,7 +36,6 @@ typedef struct {
 
 typedef struct {
     SDL_Color primary;
-    SDL_Color secondary;
 } AccentPalette;
 
 static const ThemeColors THEME_TABLE[THEME_COUNT] = {
@@ -77,13 +76,16 @@ static const ThemeColors THEME_TABLE[THEME_COUNT] = {
 };
 
 static const AccentPalette ACCENT_TABLE[UI_ACCENT_PRESET_COUNT] = {
-    {{0, 220, 120, 255}, {0, 169, 255, 255}},
-    {{253, 126, 20, 255}, {255, 200, 67, 255}},
-    {{122, 162, 247, 255}, {56, 189, 248, 255}},
-    {{255, 92, 146, 255}, {255, 147, 206, 255}},
-    {{180, 160, 255, 255}, {255, 255, 255, 255}},
-    {{90, 220, 255, 255}, {90, 180, 255, 255}}
+    {{0, 220, 120, 255}},
+    {{253, 126, 20, 255}},
+    {{122, 162, 247, 255}},
+    {{255, 92, 146, 255}},
+    {{180, 160, 255, 255}},
+    {{90, 220, 255, 255}}
 };
+
+/* Not an accent: a block outline has to stay visible on every colour of the wave. */
+static const SDL_Color BLOCK_OUTLINE_COLOR = {255, 255, 255, 255};
 
 static const ThemeColors* g_active_theme = NULL;
 static const AccentPalette* g_active_palette = NULL;
@@ -198,11 +200,30 @@ static SDL_Color colormap_for_mode(ColorMapMode mode, double t) {
     }
 }
 
+SDL_Color ui_render_colormap_color(ColorMapMode mode, double t) {
+    return colormap_for_mode(mode, t);
+}
+
+SDL_Color ui_render_block_outline_color(void) {
+    return BLOCK_OUTLINE_COLOR;
+}
+
+/* Zero is dark and both ends are bright, so only the wave stands out.
+   Most of the brightness comes early, because a wave is weak away from its source.
+   Each channel only rises with the size, so the colour never gets darker, however it is rounded. */
 static SDL_Color colormap_classic(double t) {
-    double r = clampd(4.0 * (t - 0.25), 0.0, 1.0);
-    double g = clampd(4.0 * fabs(t - 0.5) - 1.0, 0.0, 1.0);
-    double b = clampd(4.0 * (0.75 - t), 0.0, 1.0);
-    SDL_Color c = { (Uint8)(r * 255.0), (Uint8)(g * 255.0), (Uint8)(b * 255.0), 255 };
+    const double early = 0.15;
+    double size = 2.0 * fabs(t - 0.5);
+    double low = clampd(size / early, 0.0, 1.0);
+    double high = clampd((size - early) / (1.0 - early), 0.0, 1.0);
+    SDL_Color c = {0, 0, 0, 255};
+    if (t > 0.5) { /* red, then yellow */
+        c.r = (Uint8)(255.0 * low);
+        c.g = (Uint8)(255.0 * high);
+    } else { /* blue, then light blue */
+        c.g = (Uint8)(255.0 * (0.35 * low + 0.65 * high));
+        c.b = (Uint8)(255.0 * low);
+    }
     return c;
 }
 
@@ -686,8 +707,8 @@ void render_sources(RenderContext* ctx, const Source* sources) {
 
 void render_block_outlines(RenderContext* ctx, const SimulationState* state) {
     if (!ctx || !state) return;
-    SDL_Color accent = theme_palette()->secondary;
-    SDL_SetRenderDrawColor(ctx->renderer, accent.r, accent.g, accent.b, accent.a);
+    SDL_Color color = BLOCK_OUTLINE_COLOR;
+    SDL_SetRenderDrawColor(ctx->renderer, color.r, color.g, color.b, color.a);
     int offset_x = (int)lround(ctx->offset_x);
     int offset_y = (int)lround(ctx->offset_y);
     for (int k = 0; k < state->config.material_rect_count; ++k) {
