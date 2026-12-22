@@ -49,10 +49,10 @@ static bool formula_is_pulse(const ExprProgram* program, double amp, double freq
     return true;
 }
 
-/* The formula with its time t counted from `start`. */
+/* The formula with its time t counted from `start`, and 0 before it: (x + |x|) / 2 is x, but never negative. */
 static std::string formula_from(const char* text, double start) {
-    char shifted[48];
-    std::snprintf(shifted, sizeof(shifted), "(t - %.12g)", start);
+    char shifted[96];
+    std::snprintf(shifted, sizeof(shifted), "(((t - %.17g) + abs(t - %.17g)) / 2)", start, start);
     auto in_word = [](char c) { return std::isalnum((unsigned char)c) || c == '_'; };
     std::string out;
     for (const char* p = text; *p; ++p) {
