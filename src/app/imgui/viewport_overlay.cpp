@@ -25,6 +25,16 @@ static void draw_inner_frame(ImDrawList* dl, ImVec2 a, ImVec2 b, float width, Im
     dl->AddRectFilled(ImVec2(b.x - width, a.y), b, col);
 }
 
+/* A dark line inside the coloured one keeps the outline visible on pale metal and on the brightest wave.
+   A thin block gets a single coloured pixel, so that its field still shows. Metal has no field to show. */
+static void draw_block_outline(ImDrawList* dl, ImVec2 a, ImVec2 b, bool metal, ImU32 col, ImU32 edge_col) {
+    const float short_side = std::min(b.x - a.x, b.y - a.y);
+    const bool thin = short_side < 32.0f;
+    const float line = thin ? 1.0f : 2.0f;
+    if (!thin || (metal && short_side >= 5.0f)) draw_inner_frame(dl, a, b, line + 1.0f, edge_col);
+    draw_inner_frame(dl, a, b, line, col);
+}
+
 /* Region selection for the Print Composer. */
 static void handle_region_pick(UiSession& ui, const ViewportInstance& vp, int vp_idx, ImVec2 p0, ImVec2 viewport_offset, int vp_scale) {
     AppState& app = ui.app;
@@ -176,7 +186,8 @@ static void draw_scene_markers(UiSession& ui, ImVec2 p0, ImVec2 viewport_offset,
         float y1 = p0.y + viewport_offset.y +
                    (float)(r.y1 * (double)sim->ny * (double)vp_scale);
         ImVec2 b0(std::round(x0), std::round(y0));
-        ImVec2 b1(std::round(x1), std::round(y1));
+        /* A block smaller than a pixel still gets one. */
+        ImVec2 b1(std::max(std::round(x1), b0.x + 1.0f), std::max(std::round(y1), b0.y + 1.0f));
         bool mat_match = overlay_sel_mat && rect_matches_material(r, overlay_sel_mat);
         ImU32 bcol = block_col;
         if (i == app.selected_block) {
@@ -184,9 +195,7 @@ static void draw_scene_markers(UiSession& ui, ImVec2 p0, ImVec2 viewport_offset,
         } else if (mat_match) {
             bcol = block_mat_col;
         }
-        /* The dark line keeps the outline visible on pale metal and on the brightest wave. */
-        draw_inner_frame(overlay_dl, b0, b1, 3.0f, block_edge_col);
-        draw_inner_frame(overlay_dl, b0, b1, 2.0f, bcol);
+        draw_block_outline(overlay_dl, b0, b1, r.tag == 1, bcol, block_edge_col);
         char blabel[16];
         std::snprintf(blabel, sizeof(blabel), "B%d", i);
         overlay_dl->AddText(ImVec2(b0.x + 5.0f, b0.y + 5.0f), block_edge_col, blabel);
