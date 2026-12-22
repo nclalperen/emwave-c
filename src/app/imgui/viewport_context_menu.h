@@ -5,5 +5,7 @@
 #include "app_state.h"
 
 void draw_viewport_context_menu(UiSession& ui, ViewportInstance* active_vp, int active_scale);
+/* Saves the snapshot asked for in the menu. Call it after the frame is drawn and before it is shown. */
+void take_requested_snapshot(UiSession& ui);
 
 #endif

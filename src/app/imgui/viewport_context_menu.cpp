@@ -11,27 +11,34 @@
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
+#include <string>
+#include <system_error>
 
-static void save_viewport_snapshot(UiSession& ui) {
+static bool s_snapshot_requested = false;
+
+void take_requested_snapshot(UiSession& ui) {
     AppState& app = ui.app;
+    // The menu is still drawn in the frame it is clicked in
+    if (!s_snapshot_requested || app.context_menu_open) return;
+    s_snapshot_requested = false;
+
     std::filesystem::path outp = make_snapshot_path("viewport");
-    SDL_Surface* snap = capture_frame(ui.render->renderer,
-                                      (int)app.viewport_size.x,
-                                      (int)app.viewport_size.y,
-                                      1.0f);
-    if (!snap) return;
-    if (save_surface_png(outp, snap)) {
-        std::snprintf(app.composer_status,
-                      sizeof(app.composer_status),
-                      "Saved viewport snapshot: %s",
-                      outp.string().c_str());
-        ui_log_add(&app, "Saved viewport snapshot: %s", outp.string().c_str());
-        std::snprintf(app.composer_last_export_path,
-                      sizeof(app.composer_last_export_path),
-                      "%s",
-                      outp.parent_path().string().c_str());
+    std::string file = outp.string();
+    std::string folder = outp.parent_path().string();
+    SDL_Rect area = {(int)app.viewport_pos.x,
+                     (int)app.viewport_pos.y,
+                     (int)app.viewport_size.x,
+                     (int)app.viewport_size.y};
+    SDL_Surface* snap = capture_frame(ui.render->renderer, area);
+    std::error_code ec;
+    if (snap && save_surface_png(outp, snap)) {
+        std::snprintf(app.composer_status, sizeof(app.composer_status), "Saved viewport snapshot: %s", file.c_str());
+        ui_log_add(&app, "Saved viewport snapshot: %s", file.c_str());
+        std::snprintf(app.composer_last_export_path, sizeof(app.composer_last_export_path), "%s", folder.c_str());
+    } else if (!std::filesystem::is_directory(folder, ec)) {
+        ui_log_add(&app, "Viewport snapshot failed: can't make the folder \"%s\"", folder.c_str());
     } else {
-        ui_log_add(&app, "Viewport snapshot failed: %s", outp.string().c_str());
+        ui_log_add(&app, "Viewport snapshot failed: %s", file.c_str());
     }
     SDL_FreeSurface(snap);
 }
@@ -54,7 +61,7 @@ void draw_viewport_context_menu(UiSession& ui, ViewportInstance* active_vp, int 
         ImGui::Text("Cell (%d, %d)", cx, cy);
         ImGui::Separator();
         if (ui.paused && app.viewport_valid) {
-            if (ImGui::MenuItem("Save viewport snapshot (PNG)")) save_viewport_snapshot(ui);
+            if (ImGui::MenuItem("Save viewport snapshot (PNG)")) s_snapshot_requested = true;
             ImGui::Separator();
         }
         if (ImGui::MenuItem("Add Source Here")) {

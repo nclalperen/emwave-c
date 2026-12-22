@@ -2,11 +2,12 @@
 
 #include "png_writer.h"
 
-#include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <ctime>
 #include <filesystem>
+#include <string>
+#include <system_error>
 
 static SDL_Surface* capture_screen_surface(SDL_Renderer* renderer, int* out_w, int* out_h) {
     if (!renderer) return nullptr;
@@ -23,42 +24,27 @@ static SDL_Surface* capture_screen_surface(SDL_Renderer* renderer, int* out_w, i
     return surf;
 }
 
-SDL_Surface* capture_frame(SDL_Renderer* renderer,
-                           int width,
-                           int height,
-                           float scale_factor) {
+SDL_Surface* capture_frame(SDL_Renderer* renderer, const SDL_Rect& area) {
     if (!renderer) return nullptr;
-    int out_w = (int)std::lround(width * scale_factor);
-    int out_h = (int)std::lround(height * scale_factor);
-    if (out_w < 1 || out_h < 1) return nullptr;
+    SDL_Rect frame = {0, 0, 0, 0};
+    SDL_Rect src;
+    if (SDL_GetRendererOutputSize(renderer, &frame.w, &frame.h) != 0) return nullptr;
+    if (!SDL_IntersectRect(&area, &frame, &src)) return nullptr;
 
-    SDL_Surface* surface = SDL_CreateRGBSurfaceWithFormat(0, width, height, 24, SDL_PIXELFORMAT_RGB24);
+    SDL_Surface* surface = SDL_CreateRGBSurfaceWithFormat(0, src.w, src.h, 24, SDL_PIXELFORMAT_RGB24);
     if (!surface) return nullptr;
-
-    SDL_Rect src = {0, 0, width, height};
     if (SDL_RenderReadPixels(renderer, &src, surface->format->format, surface->pixels, surface->pitch) != 0) {
         SDL_FreeSurface(surface);
         return nullptr;
     }
-
-    if (out_w != width || out_h != height) {
-        SDL_Surface* scaled = SDL_CreateRGBSurfaceWithFormat(0, out_w, out_h, 24, SDL_PIXELFORMAT_RGB24);
-        if (!scaled) {
-            SDL_FreeSurface(surface);
-            return nullptr;
-        }
-        SDL_BlitScaled(surface, nullptr, scaled, nullptr);
-        SDL_FreeSurface(surface);
-        surface = scaled;
-    }
     return surface;
 }
 
-bool save_surface_png(const std::filesystem::path& path, SDL_Surface* surf) {
+bool save_surface_png(const std::string& path, SDL_Surface* surf) {
     if (!surf) return false;
     SDL_Surface* conv = SDL_ConvertSurfaceFormat(surf, SDL_PIXELFORMAT_RGBA32, 0);
     if (!conv) return false;
-    int ok = stbi_write_png(path.string().c_str(),
+    int ok = stbi_write_png(path.c_str(),
                             conv->w,
                             conv->h,
                             4,
@@ -68,14 +54,19 @@ bool save_surface_png(const std::filesystem::path& path, SDL_Surface* surf) {
     return ok == 1;
 }
 
+bool save_surface_png(const std::filesystem::path& path, SDL_Surface* surf) {
+    return save_surface_png(path.u8string(), surf);
+}
+
 std::filesystem::path make_snapshot_path(const char* prefix) {
-    std::filesystem::create_directories("recordings");
+    std::error_code ec; // without the folder, saving the picture fails
+    std::filesystem::create_directories("recordings", ec);
     time_t now = time(nullptr);
     struct tm* tm_info = localtime(&now);
     char fname[128];
     std::snprintf(fname,
                   sizeof(fname),
-                  "%s_%04d%02d%02d_%02d%02d%02d.png",
+                  "%s_%04d%02d%02d_%02d%02d%02d",
                   prefix,
                   tm_info->tm_year + 1900,
                   tm_info->tm_mon + 1,
@@ -83,5 +74,10 @@ std::filesystem::path make_snapshot_path(const char* prefix) {
                   tm_info->tm_hour,
                   tm_info->tm_min,
                   tm_info->tm_sec);
-    return std::filesystem::path("recordings") / fname;
+    const std::filesystem::path folder = "recordings";
+    std::filesystem::path path = folder / (std::string(fname) + ".png");
+    for (int n = 2; std::filesystem::exists(path, ec); ++n) {
+        path = folder / (std::string(fname) + "_" + std::to_string(n) + ".png");
+    }
+    return path;
 }

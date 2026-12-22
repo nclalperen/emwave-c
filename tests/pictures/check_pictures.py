@@ -70,8 +70,9 @@ def to_rgba(pixels, channels, order):
 
 
 def main():
+    sys.stdout.reconfigure(errors="backslashreplace")  # names can have any letter
     folder = pathlib.Path(sys.argv[1])
-    listed = (folder / "pictures.txt").read_text().split("\n")[:-1]
+    listed = (folder / "pictures.txt").read_text(encoding="utf-8").split("\n")[:-1]
     need(listed, "no pictures to check")
     failed = 0
     for line in listed:
