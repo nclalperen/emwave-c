@@ -154,6 +154,18 @@ START_TEST(test_fdtd_reset_reactivates_valid_ports) {
 }
 END_TEST
 
+#ifdef _OPENMP
+/* OpenMP itself has read the variable before; only fdtd_thread_count() sees this. */
+static void set_env_threads(const char* value) {
+#ifdef _WIN32
+    _putenv_s("OMP_NUM_THREADS", value ? value : "");
+#else
+    if (value) setenv("OMP_NUM_THREADS", value, 1);
+    else unsetenv("OMP_NUM_THREADS");
+#endif
+}
+#endif
+
 START_TEST(test_thread_count_follows_grid_and_user) {
 #ifdef _OPENMP
     int initial = omp_get_max_threads();
@@ -166,12 +178,30 @@ START_TEST(test_thread_count_follows_grid_and_user) {
         ck_assert_int_eq(fdtd_thread_count(100, 100), 1);
         ck_assert_int_eq(fdtd_thread_count(250, 200), limit < 2 ? limit : 2);
         ck_assert_int_eq(fdtd_thread_count(4000, 4000), limit);
+
+        /* An empty or invalid setting is no setting */
+        const char* invalid[] = {"", " ", "0", "-3", "abc", "4abc", "1.5", "4,", "4,abc"};
+        for (size_t i = 0; i < sizeof(invalid) / sizeof(invalid[0]); i++) {
+            set_env_threads(invalid[i]);
+            ck_assert_int_eq(fdtd_thread_count(4000, 4000), limit);
+        }
+        const char* valid[] = {"8", " 8 ", "8,2", "8 , 2"};
+        for (size_t i = 0; i < sizeof(valid) / sizeof(valid[0]); i++) {
+            set_env_threads(valid[i]);
+            ck_assert_int_eq(fdtd_thread_count(4000, 4000), processors);
+        }
+        set_env_threads(NULL);
+        ck_assert_int_eq(fdtd_thread_count(4000, 4000), limit);
     }
 
     /* A number the user sets counts for every grid */
     omp_set_num_threads(processors + 1);
     ck_assert_int_eq(fdtd_thread_count(100, 100), processors + 1);
     ck_assert_int_eq(fdtd_thread_count(4000, 4000), processors + 1);
+
+    /* Then also the number that OpenMP starts with */
+    omp_set_num_threads(processors);
+    ck_assert_int_eq(fdtd_thread_count(100, 100), processors);
     omp_set_num_threads(initial);
 #else
     ck_assert_int_eq(fdtd_thread_count(4000, 4000), 1);

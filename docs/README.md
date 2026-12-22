@@ -103,7 +103,7 @@ After building, launch from the project root, where the front-ends find `configs
 - Example microstrip stack (normalized coordinates): Copper ground (0.00,0.00)-(0.10,0.01), FR4 substrate (0.00,0.01)-(0.10,0.03), Copper trace (0.045,0.03)-(0.055,0.031). Save with `Ctrl+S`, which writes `configs/saved_config.json`, and start with `--config configs/saved_config.json` to get the blocks back.
 
 ### Number of threads
-Without a setting, the solver uses one thread per 25,000 grid cells, at most 16, and leaves a quarter of the processors free. Set `OMP_NUM_THREADS` to choose the number yourself; on grids of 1000 x 1000 and more, the number of processors can be faster.
+Without a setting, the solver uses one thread per 25,000 grid cells, at most 16, and leaves a quarter of the processors free, rounded down: with one to three processors it may use them all. Set `OMP_NUM_THREADS` to choose the number yourself; on grids of 1000 x 1000 and more, the number of processors can be faster.
 
 ### Configuration-driven runs
 - JSON scenes live under `configs/`. The schema is documented in `configs/SCHEMA.md`.

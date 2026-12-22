@@ -209,7 +209,7 @@ Release mode enables:
 Debug builds will run 5-10x slower and should only be used for development.
 
 ### OpenMP Thread Count
-By default, OpenMP uses all available CPU cores. To limit threads:
+By default, the solver uses one thread per 25,000 grid cells, at most 16, and leaves a quarter of the processors free (none if there are fewer than four). To choose the number yourself:
 
 **Windows (cmd):**
 ```cmd

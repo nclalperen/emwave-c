@@ -12,6 +12,7 @@
 #include "ports.h"
 #endif
 #include "config_loader.h"
+#include <ctype.h>
 #include <stdlib.h>
 #include <string.h>
 #include <stdio.h>
@@ -505,21 +506,48 @@ static double step_e_row(const StepContext* ctx, int i) {
     return absmax;
 }
 
+#ifdef _OPENMP
+/* OMP_NUM_THREADS holds a valid number, or a list of them such as "8,2". OpenMP
+ * ignores anything else, so an empty or invalid value is no choice. */
+static int env_sets_threads(void) {
+    const char* s = getenv("OMP_NUM_THREADS");
+    while (s) {
+        char* end;
+        long n = strtol(s, &end, 10);
+        if (end == s || n <= 0) return 0;
+        while (isspace((unsigned char)*end)) end++;
+        if (!*end) return 1;
+        if (*end != ',') return 0;
+        s = end + 1;
+    }
+    return 0;
+}
+
+/* This thread has seen a count that only omp_set_num_threads() can have made. Per
+ * thread, because that call also counts only for the thread that makes it. */
+static int program_sets_threads = 0;
+#pragma omp threadprivate(program_sets_threads)
+#endif
+
 /* Threads that a step on this grid uses.
  *
  * Every step ends with all threads waiting for the last one. On a busy PC a thread
  * without a free processor holds the others up for many milliseconds, so more
  * threads than the work needs make a step slower, up to a hundred times. That is
- * also why a quarter of the processors stays free.
+ * also why a quarter of the processors, rounded down, stays free: none of 1 to 3, one
+ * of 4 to 7.
  *
  * A number the user chose, by OMP_NUM_THREADS or omp_set_num_threads(), is taken as
  * it is. OpenMP doesn't tell where its number comes from; without a choice it is the
- * number of processors. */
+ * number of processors. So a program that sets exactly that number is only understood
+ * if an earlier call here saw it set another one. */
 int fdtd_thread_count(int nx, int ny) {
 #ifdef _OPENMP
     int threads = omp_get_max_threads();
     int processors = omp_get_num_procs();
-    if (getenv("OMP_NUM_THREADS") || threads != processors) return threads;
+    if (env_sets_threads()) return threads;
+    if (threads != processors) program_sets_threads = 1;
+    if (program_sets_threads) return threads;
     int useful = (int)((long long)nx * ny / CELLS_PER_THREAD);
     int limit = processors - processors / 4;
     if (limit > MAX_AUTO_THREADS) limit = MAX_AUTO_THREADS;
