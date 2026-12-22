@@ -425,7 +425,7 @@ static void render_viewport_pane(UiSession& ui, ViewportInstance& vp) {
     render->offset_x = vp_offset.x;
     render->offset_y = vp_offset.y;
 
-    double vmax = viz_has_own_scale(vp.viz_mode) ? ui.viz_vmax[vp.viz_mode] : ui.vmax_smooth;
+    double vmax = viz_has_scale(vp.viz_mode) ? ui.color_scales[viz_scale_view(vp.viz_mode)].vmax : 1.0;
     if (vmax <= 0.0) vmax = 1.0;
 
     bool channel_na = false;

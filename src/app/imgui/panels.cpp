@@ -1,4 +1,5 @@
 #include "panels.h"
+#include "viewport.h"
 
 #include "fdtd_core.h"
 #include "sources.h"
@@ -296,7 +297,14 @@ void draw_run_controls_panel(UiSession& ui) {
         mode_str = "Hold Scope (J)";
     }
     ImGui::Text("Mode: %s", mode_str);
-    ImGui::Text("Field vmax: %.3e", ui.vmax_smooth);
+    static const char* const scale_names[VIEWPORT_VIZ_S_MAG + 1] = {"Ez", "|Ez|", "Hx", "Hy", "|H|", "Sx", "Sy", "|S|"};
+    const ViewportInstance* shown = ensure_active_viewport(&app);
+    if (shown && viz_has_scale(shown->viz_mode)) {
+        const ViewportViz view = viz_scale_view(shown->viz_mode);
+        ImGui::Text("Field vmax (%s): %.3e", scale_names[view], ui.color_scales[view].vmax);
+    } else {
+        ImGui::TextUnformatted("Field vmax: -");
+    }
     ImGui::Text("Scope vmax: %.3e", ui.scope_vmax);
     ImGui::Unindent();
 

@@ -194,9 +194,7 @@ void load_preset(UiSession& ui, const char* name) {
     fit_window_to_grid(ui);
 
     // Reset visualization scaling
-    ui.vmax_smooth = ui.sim->step_Ez_absmax;
-    if (ui.vmax_smooth <= 0.0) ui.vmax_smooth = 1.0;
-    for (double& vmax : ui.viz_vmax) vmax = 0.0;
+    for (ColorScale& scale : ui.color_scales) scale = ColorScale();
     ui.scope_vmax = 1.0;
     ui.auto_rescale = true;
     ui.hold_color = false;
@@ -262,41 +260,38 @@ void update_frame_timing(UiSession& ui) {
     }
 }
 
-/* Moves a colour scale towards the field's present size, as the keys A, H, J and L ask. */
-static void follow_field_size(const UiSession& ui, double size, double* vmax) {
-    if (*vmax <= 0.0) {
-        *vmax = size;
-    } else if (ui.hold_color) {
-        // Only allow increases when holding color scale
-        if (size > *vmax) *vmax = size;
-    } else if (ui.auto_rescale || ui.hold_scope) {
-        // Smooth towards recent maximum
-        const double alpha = 0.1;
-        *vmax = (1.0 - alpha) * *vmax + alpha * size;
-    }
+/* Before light has had the time to cross the field, it is still nearly empty and its size says little. */
+static bool wave_has_crossed(const SimulationState* sim) {
+    return sim->timestep * sim->dt >= std::hypot(sim->lx, sim->ly) / c0;
 }
 
+/* Keeps the colour scale of every view on screen, as the keys A, H, J and L ask. */
 static void update_view_scales(UiSession& ui) {
+    const bool crossed = wave_has_crossed(ui.sim);
+    const bool follow = !ui.hold_color && (ui.auto_rescale || ui.hold_scope);  // A and J
     bool on_screen[VIEWPORT_VIZ_S_MAG + 1] = {};
     for (const ViewportInstance& vp : ui.app.viewports) {
-        if (vp.valid && viz_has_own_scale(vp.viz_mode)) on_screen[vp.viz_mode] = true;
+        if (vp.valid && viz_has_scale(vp.viz_mode)) on_screen[viz_scale_view(vp.viz_mode)] = true;
     }
-    for (int viz = VIEWPORT_VIZ_HX; viz <= VIEWPORT_VIZ_S_MAG; ++viz) {
-        if (on_screen[viz]) {
-            follow_field_size(ui, render_field_channel_size(ui.sim, (FieldChannel)viz), &ui.viz_vmax[viz]);
-        } else if (ui.auto_rescale) {
-            ui.viz_vmax[viz] = 0.0;  // out of date by the time the view is shown again
+    for (int viz = 0; viz <= VIEWPORT_VIZ_S_MAG; ++viz) {
+        ColorScale& scale = ui.color_scales[viz];
+        if (!on_screen[viz]) {
+            if (follow || !scale.settled) scale = ColorScale();  // out of date by the time the view is shown again
+            continue;
         }
+        const double size = render_field_channel_size(ui.sim, (FieldChannel)viz);
+        if (scale.vmax <= 0.0) {
+            scale.vmax = size;
+        } else if (follow) {
+            scale.vmax += 0.1 * (size - scale.vmax);
+        } else if (ui.hold_color || !scale.settled) {
+            scale.vmax = std::max(scale.vmax, size);  // H, and L as long as the wave still spreads
+        }
+        scale.settled = crossed || (!follow && scale.settled);
     }
 }
 
 void update_display_scales(UiSession& ui) {
-    SimulationState* sim = ui.sim;
-    // Field amplitude (from last simulation step)
-    double field_absmax = sim->step_Ez_absmax;
-    if (field_absmax < 1e-12) field_absmax = 1e-12;
-
-    follow_field_size(ui, field_absmax, &ui.vmax_smooth);
     update_view_scales(ui);
 
     // Scope amplitude (use absolute max over buffer)

@@ -103,9 +103,9 @@ static SDL_Surface* composer_render_field_surface(AppState* app,
         render->offset_y = vp_offset.y;
     }
 
-    double vmax = viz_has_own_scale(vp.viz_mode)
-                      ? render_field_channel_size(sim, (FieldChannel)vp.viz_mode)
-                      : sim->step_Ez_absmax;
+    // A Material view is drawn as Ez here, so it takes the scale of Ez too
+    const ViewportViz scale_view = viz_has_scale(vp.viz_mode) ? viz_scale_view(vp.viz_mode) : VIEWPORT_VIZ_EZ;
+    double vmax = render_field_channel_size(sim, (FieldChannel)scale_view);
     if (vmax <= 0.0) vmax = 1.0;
     bool channel_na = false;
     switch (vp.viz_mode) {

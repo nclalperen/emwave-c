@@ -135,7 +135,6 @@ static bool init_session(UiSession& ui) {
         return false;
     }
 
-    ui.vmax_smooth = (ui.sim->step_Ez_absmax > 0.0) ? ui.sim->step_Ez_absmax : 1.0;
     ui.last_layout = app.viewport_layout;
     ui.prev_counter = SDL_GetPerformanceCounter();
     return true;

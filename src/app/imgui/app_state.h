@@ -38,10 +38,20 @@ enum ViewportViz {
     VIEWPORT_VIZ_OVERLAY = 12
 };
 
-/* H and S are far smaller than Ez, so on Ez's colour scale they would stay dark. */
-inline bool viz_has_own_scale(ViewportViz viz) {
-    return viz >= VIEWPORT_VIZ_HX && viz <= VIEWPORT_VIZ_S_MAG;
+/* The view whose colour scale this one uses: |Ez| and Overlay show Ez, all others have their own. */
+inline ViewportViz viz_scale_view(ViewportViz viz) {
+    return (viz == VIEWPORT_VIZ_EZ_ABS || viz == VIEWPORT_VIZ_OVERLAY) ? VIEWPORT_VIZ_EZ : viz;
 }
+
+/* Ex, Ey and Hz are not simulated, and Material shows no field. */
+inline bool viz_has_scale(ViewportViz viz) {
+    return viz_scale_view(viz) <= VIEWPORT_VIZ_S_MAG;
+}
+
+struct ColorScale {
+    double vmax = 0.0;     // 0 = start at the view's own size
+    bool settled = false;  // taken after the wave had crossed the field, so L may keep it
+};
 
 struct ViewportInstance {
     ImVec2 pos;
@@ -402,8 +412,7 @@ struct UiSession {
     bool auto_rescale = true;
     bool hold_color = false;
     bool hold_scope = false;
-    double vmax_smooth = 1.0;     // Ez, also for the views without a scale of their own
-    double viz_vmax[VIEWPORT_VIZ_S_MAG + 1] = {};  // by ViewportViz; 0 = start at the view's own size
+    ColorScale color_scales[VIEWPORT_VIZ_S_MAG + 1];  // by viz_scale_view()
     double scope_vmax = 1.0;
 
     // Frame timing
