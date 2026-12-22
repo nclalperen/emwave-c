@@ -35,7 +35,10 @@ static bool field_is_on_top_at(int x, int y) {
     if (ImGui::GetTopMostPopupModal()) return false;
     ImGuiWindow* top = nullptr;
     ImGui::FindHoveredWindowEx(ImVec2((float)x, (float)y), false, &top, nullptr);
-    return top && top->RootWindow == ImGui::FindWindowByName("ViewportOverlayWindow");
+    if (!top) return false;
+    // The panel itself lies above its overlay when it floats, and alone while a top menu is open
+    return top->RootWindow == ImGui::FindWindowByName("ViewportOverlayWindow") ||
+           top->RootWindow == ImGui::FindWindowByName("Viewport");
 }
 
 static void handle_mouse_wheel(UiSession& ui, const SDL_Event& e) {
