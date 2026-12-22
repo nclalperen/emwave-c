@@ -12,6 +12,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <filesystem>
 #include <string>
 
 /* Copy the sources. Each simulation owns and frees its compiled formulas, so
@@ -151,11 +152,36 @@ static void fit_window_to_grid(UiSession& ui) {
     ui.app.window_height = ui.height;
 }
 
+/* From the working folder, else next to the program or up to four folders above it. */
+static std::string find_scene_path(const char* name) {
+    namespace fs = std::filesystem;
+    const std::string relative = std::string("configs/") + name;
+    std::error_code ec;
+    if (fs::exists(relative, ec)) return relative;
+    if (char* base = SDL_GetBasePath()) {
+        fs::path dir = fs::u8path(base).parent_path();
+        SDL_free(base);
+        for (int depth = 0; depth < 5; ++depth) {
+            const fs::path candidate = dir / relative;
+            if (fs::exists(candidate, ec)) {
+                try {
+                    return candidate.string();
+                } catch (const std::exception&) {
+                    break;  // the loader cannot open a path outside Windows' own character set
+                }
+            }
+            if (dir == dir.parent_path()) break;
+            dir = dir.parent_path();
+        }
+    }
+    return relative;
+}
+
 void load_preset(UiSession& ui, const char* name) {
     AppState& app = ui.app;
     SimulationConfig cfg = SIM_CONFIG_DEFAULTS;
     char errbuf[256];
-    std::string path = std::string("configs/") + name;
+    std::string path = find_scene_path(name);
     if (!config_loader_parse_file(path.c_str(), &cfg, errbuf, sizeof(errbuf))) {
         ui_log_add(&app, "Failed to parse: %s", name);
         return;

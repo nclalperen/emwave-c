@@ -5,7 +5,7 @@
 #include "app_state.h"
 
 SimulationState* clone_simulation_state(const SimulationState* src);
-/* Loads configs/<name> and restarts the simulation with it. */
+/* Loads configs/<name>, from the working folder or near the program, and restarts the simulation with it. */
 void load_preset(UiSession& ui, const char* name);
 void save_configuration(UiSession& ui);
 /* Restarts the simulation when a panel asked for it. */
